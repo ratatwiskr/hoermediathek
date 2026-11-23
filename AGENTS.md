@@ -9,7 +9,7 @@ This repository is developed with AI-assisted, agentic workflows. Agents must wo
 3. Treat ZDF, KiKA, and MediathekViewWeb as external, potentially unstable systems. Never hard-code assumptions without a fixture or documented research note.
 4. Store representative API responses, HLS manifests, and player metadata in `fixtures/`.
 5. Prefer small adapters with explicit interfaces over direct API calls from UI components.
-6. Mark audio-description availability explicitly: `separate-hoerfilm`, `separate-ad-track`, `mixed-ad-track`, or `unverified`.
+6. Mark audio-description availability explicitly using only the status values defined in `specs/001-ad-catalog.md`: `separate-hoerfilm`, `separate-ad-track`, `mixed-ad-track`, `unverified`, or `not-ad`.
 7. Never present standard audio as audio description.
 8. Do not implement media downloading, redistribution, DRM circumvention, or permanent hosting of broadcaster content.
 9. Keep the UI mobile-first: large touch targets, one-handed navigation, accessible controls, and no desktop-only assumptions.
