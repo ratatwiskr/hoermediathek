@@ -2,8 +2,15 @@ node_modules/
 dist/
 build/
 coverage/
+.hoermediathek_references/
 .env
 .env.*
 !.env.example
 .DS_Store
 *.log
+artifacts/
+playwright-report/
+test-results/
+tests/.generated/
+.playwright-browsers/
+.tmp/

@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "KiKA assets fixture",
+  "type": "object",
+  "required": ["assets"],
+  "properties": {
+    "_fixtureNote": { "type": "string" },
+    "webvttUrl": { "type": ["string", "null"] },
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": { "type": "string", "minLength": 1 },
+          "type": { "type": "string" },
+          "profileName": { "type": ["string", "null"] },
+          "frameWidth": { "type": ["number", "null"] },
+          "frameHeight": { "type": ["number", "null"] },
+          "bitrateVideo": { "type": ["number", "null"] }
+        }
+      }
+    }
+  }
+}

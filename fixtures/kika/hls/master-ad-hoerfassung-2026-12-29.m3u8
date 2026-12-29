@@ -1,0 +1,8 @@
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="Audiodeskription",LANGUAGE="de",AUTOSELECT=YES,DEFAULT=YES,CHANNELS="2",URI="https://media.example/kika/peterchens-mondfahrt/index-f6-a1.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="TV Ton",LANGUAGE="de",AUTOSELECT=NO,DEFAULT=NO,CHANNELS="2",URI="https://media.example/kika/peterchens-mondfahrt/index-f7-a1.m3u8"
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=433528,RESOLUTION=480x270,FRAME-RATE=25.000,CODECS="avc1.4d401f,mp4a.40.2",AUDIO="audio0",CLOSED-CAPTIONS=NONE
+https://media.example/kika/peterchens-mondfahrt/index-f1-v1-a1.m3u8
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=3474616,RESOLUTION=1280x720,FRAME-RATE=50.000,CODECS="avc1.640028,mp4a.40.2",AUDIO="audio0",CLOSED-CAPTIONS=NONE
+https://media.example/kika/peterchens-mondfahrt/index-f5-v1-a1.m3u8

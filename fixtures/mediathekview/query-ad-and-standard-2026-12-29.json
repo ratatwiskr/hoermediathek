@@ -1,0 +1,56 @@
+{
+  "_fixtureNote": "Trimmed from live POST https://mediathekviewweb.de/api/query responses on 2026-12-29 (KiKA Hörfassung, ZDF Hörfassung, ZDF generic result). Includes AD and non-AD items to test conservative classification.",
+  "result": {
+    "results": [
+      {
+        "channel": "KiKA",
+        "topic": "Saïd und Anna",
+        "title": "Patient (Hörfassung)",
+        "description": "Saïd und Anna haben Mitleid mit einem kaputten Teddy und verarzten ihn. Mitten in der Operation kommt der Besitzer zurück und möchte den Bären wiederhaben.",
+        "timestamp": 1778484600,
+        "duration": 415,
+        "size": 121634816,
+        "url_website": "https://www.kika.de/said-und-anna/videos/audiodeskription/patient-folge--hoerfassung-102",
+        "url_subtitle": "https://www.kika.de/_next-api/proxy/v1/videos/patient-folge--hoerfassung-102/subtitle",
+        "url_video": "https://swr-pd.ard-mcdn.de/kindernetz/geo/de/sendungen/said-und-anna/2047124.audio_description.xl.mp4",
+        "url_video_low": "https://swr-pd.ard-mcdn.de/kindernetz/geo/de/sendungen/said-und-anna/2047124.audio_description.ml.mp4",
+        "url_video_hd": "https://swr-pd.ard-mcdn.de/kindernetz/geo/de/sendungen/said-und-anna/2047124.audio_description.xxl.mp4",
+        "filmlisteTimestamp": 1796937060,
+        "id": "z3eq0JWkMdtVjsPCz5UeoUuOSjz8261B1qLHbcEs+rA="
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Märchenperlen",
+        "title": "Hörfassung: Die goldene Gans",
+        "description": "Hört euch das ganze Märchen an!",
+        "timestamp": 1534586400,
+        "duration": 5241,
+        "size": 229638144,
+        "url_website": "https://www.zdf.de/kinder/maerchenperlen/hoerfassung-die-goldene-gans-102.html",
+        "url_subtitle": "",
+        "url_video": "https://rodlzdf-a.akamaihd.net/none/tivi/16/12/161204_die_goldene_gans_ad_rhf/8/161204_die_goldene_gans_ad_rhf_2328k_p35v13.mp4",
+        "url_video_low": "https://rodlzdf-a.akamaihd.net/none/tivi/16/12/161204_die_goldene_gans_ad_rhf/8/161204_die_goldene_gans_ad_rhf_476k_p9v13.mp4",
+        "url_video_hd": "https://rodlzdf-a.akamaihd.net/none/tivi/16/12/161204_die_goldene_gans_ad_rhf/8/161204_die_goldene_gans_ad_rhf_3296k_p15v13.mp4",
+        "filmlisteTimestamp": 1796937060,
+        "id": "jiwQpvRlQUs/p4HTU2CJuFAKLu/A47i/IBwDdRHhE9k="
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Sport",
+        "title": "DSV-Adler historisch schlecht: \"Keine einfache Zeit für uns\"",
+        "description": "Die Saison läuft für die deutschen Skispringer richtig schlecht und beim Tournee-Start wird es nicht besser. Aus kleinen Hoffnungsschimmern versucht das Team, Mut zu schöpfen.",
+        "timestamp": 1798571820,
+        "duration": 184,
+        "size": 65011712,
+        "url_website": "https://www.zdfheute.de/sport/wintersport/skispringen-vierschanzentournee-maenner-oberstdorf-dsv-debakel-100.html",
+        "url_subtitle": "",
+        "url_video": "https://nrodlzdf-a.akamaihd.net/de/zdf/26/12/261229_tournee_auftakt_mitter_spo/1/261229_tournee_auftakt_mitter_spo_3360k_p36v17.mp4",
+        "url_video_low": "https://rodlzdf-a.akamaihd.net/de/zdf/26/12/261229_tournee_auftakt_mitter_spo/1/261229_tournee_auftakt_mitter_spo_808k_p11v17.mp4",
+        "url_video_hd": "https://nrodlzdf-a.akamaihd.net/de/zdf/26/12/261229_tournee_auftakt_mitter_spo/1/261229_tournee_auftakt_mitter_spo_6660k_p37v17.mp4",
+        "filmlisteTimestamp": 1798575000,
+        "id": "yiW8KNcrTriOWCKy7OJwJClBKWFoOMh6qnM7kkNitm4="
+      }
+    ]
+  },
+  "err": null
+}

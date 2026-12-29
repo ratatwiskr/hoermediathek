@@ -1,0 +1,38 @@
+{
+  "_fixtureNote": "Trimmed from https://www.kika.de/_next-api/proxy/v1/videos/peterchens-mondfahrt-als-hoerfilm-100/assets?platform=kikade on 2026-12-29. Three progressive MP4 assets (960x540, 1024x576, 1280x720) and the HLS master asset are kept; URLs redacted to media.example with the audiotrack query parameter preserved.",
+  "webvttUrl": "https://media.example/kika/peterchens-mondfahrt/webvtt",
+  "assets": [
+    {
+      "profileName": "960x540",
+      "frameWidth": 960,
+      "frameHeight": 540,
+      "bitrateVideo": -1,
+      "type": "progressive",
+      "url": "https://media.example/kika/peterchens-mondfahrt/960x540.mp4"
+    },
+    {
+      "profileName": "1024x576",
+      "frameWidth": 1024,
+      "frameHeight": 576,
+      "bitrateVideo": -1,
+      "type": "progressive",
+      "url": "https://media.example/kika/peterchens-mondfahrt/1024x576.mp4"
+    },
+    {
+      "profileName": "Video 2018 | MP4 720p25 | Web XL| 16:9 | 1280x720",
+      "frameWidth": 1280,
+      "frameHeight": 720,
+      "bitrateVideo": -1,
+      "type": "progressive",
+      "url": "https://media.example/kika/peterchens-mondfahrt/1280x720.mp4"
+    },
+    {
+      "profileName": null,
+      "frameWidth": null,
+      "frameHeight": null,
+      "bitrateVideo": null,
+      "type": "auto",
+      "url": "https://media.example/kika/peterchens-mondfahrt/master.m3u8?audiotrack=0:deu:Audiodeskription,1:deu:TV%20Ton"
+    }
+  ]
+}

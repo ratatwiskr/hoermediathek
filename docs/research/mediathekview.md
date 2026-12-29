@@ -7,17 +7,61 @@
 - AD-related content may be discoverable through terms such as "Audiodeskription", "Hörfilm", and "Hörfassung".
 - Audio-track selection is not consistently represented in the film list.
 
-## Research questions
+## Verified findings (2026-12-29)
 
-- What are the current API/RSS endpoints and parameters?
-- Which fields reliably identify sender, title, duration, description, and stream URL?
-- How reliably can AD be detected from title, topic, or description?
-- Are separate AD entries exposed for ZDF and KiKA?
-- What are the CORS characteristics of the API?
+### Query API
+
+- `POST https://mediathekviewweb.de/api/query` with JSON body.
+- POST CORS response observed: `Access-Control-Allow-Origin: *`.
+- `OPTIONS` preflight returns HTTP 200 but no `Access-Control-Allow-Origin` header (verified 2026-12-29). Send `Content-Type: text/plain;charset=UTF-8` so the browser makes a CORS simple request without a preflight. The server still returns JSON for this request.
+- Example body:
+
+```json
+{
+  "queries": [
+    { "fields": ["channel"], "query": "ZDF" },
+    { "fields": ["topic", "title"], "query": "Hörfassung" }
+  ],
+  "sortBy": "filmlisteTimestamp",
+  "sortOrder": "desc",
+  "future": false,
+  "offset": 0,
+  "size": 20
+}
+```
+
+- Server query semantics (from the reference server code and verified with live queries):
+  - Queries with the same field set are OR-ed.
+  - Queries with different field sets are AND-ed.
+  - Terms inside one query use AND semantics.
+- To search `Audiodeskription`, `Hörfilm`, and `Hörfassung` as alternatives, send each term as its own `{ fields: ['topic', 'title'] }` query. Add channels as separate `{ fields: ['channel'] }` queries to filter.
+- `GET https://mediathekviewweb.de/api/channels` returns the channel list, including `ZDF`, `ZDF-tivi`, `ZDFneo`, `ZDFinfo`, and `KiKA`.
+
+### Result fields
+
+- Results include `channel`, `topic`, `title`, `description`, `timestamp`, `duration`, `size`, `url_website`, `url_subtitle`, `url_video`, `url_video_low`, `url_video_hd`, `filmlisteTimestamp`, and `id`.
+- `url_video*` are progressive MP4 URLs; they do not describe audio tracks.
+- `url_website` points to the broadcaster page, which can be mapped to a source adapter:
+  - `www.zdf.de` -> ZDF Futura document ID from the last path segment.
+  - `www.kika.de` -> KiKA video ID from the last path segment.
+  - Other hosts (for example `www.zdfheute.de`) -> progressive MP4 fallback only.
+- Fixture: `fixtures/mediathekview/query-ad-and-standard-2026-12-29.json` (two AD items and one standard item).
+
+### AD detection limits
+
+- AD entries often have clear title markers (`(Hörfassung)`, `Hörfassung:`, `(Audiodeskription)`) or URL/file markers (`/audiodeskription/`, `audio_description`, `_ad_rhf`).
+- Missing markers must stay `unverified`; do not mark a result as AD without positive evidence.
+- The film list cannot verify whether a stream has a separate AD audio track; resolve the stream through the ZDF/KiKA adapter and HLS manifest for that.
+
+## Remaining research questions
+
+- What fraction of AD search results resolve through the broadcaster adapters versus only the MP4 fallback?
+- Are there reliable metadata fields for children's content age ratings and series/episode matching?
+- How stable are the search terms and result ranking over time?
 
 ## Validation plan
 
-Query the API/RSS feed with:
+Query the API with:
 
 - `Audiodeskription`
 - `Hörfilm`

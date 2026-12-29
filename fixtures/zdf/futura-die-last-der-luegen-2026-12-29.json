@@ -1,0 +1,84 @@
+{
+  "_fixtureNote": "Trimmed from https://zdf-prod-futura.zdf.de/mediathekV2/document/die-last-der-luegen-100 on 2026-12-29. Public CDN URLs redacted to media.example; formitaeten classes main/ot/ad and audiotrack query parameter preserved. No token is required by this endpoint.",
+  "document": {
+    "id": "die-last-der-luegen-100",
+    "type": "video",
+    "titel": "Die Last der Lügen",
+    "headline": "Serien | Inspector Barnaby",
+    "beschreibung": "Einen Tag nach ihrer Pensionierung wird eine Kriminalbeamtin durch einen Autounfall getötet. Da jemand eine der Bremsleitungen manipuliert hat, ist für Inspector Barnaby klar: Es war Mord!",
+    "sharingUrl": "https://www.zdf.de/video/serien/inspector-barnaby-104/die-last-der-luegen-100",
+    "brandTitle": "Inspector Barnaby",
+    "brandId": "inspector-barnaby-104",
+    "episodeNumber": "02",
+    "seasonNumber": "23",
+    "channel": "ZDF",
+    "length": 5342,
+    "fsk": "none",
+    "geoLocation": "de",
+    "currentVideoType": "episode",
+    "modificationDate": "2026-12-29T09:55:20.888+01:00",
+    "captions": [
+      {
+        "format": "webvtt",
+        "language": "deu",
+        "uri": "https://media.example/zdf/die-last-der-luegen/captions.vtt"
+      }
+    ],
+    "formitaeten": [
+      {
+        "type": "h264_aac_ts_http_m3u8_http",
+        "url": "https://media.example/zdf/die-last-der-luegen/hls-main.m3u8?audiotrack=0:deu:TV%20Ton,1:eng:Originalton%20englisch,2:deu:Audiodeskription",
+        "quality": "auto",
+        "hd": true,
+        "mimeType": "application/x-mpegURL",
+        "language": "deu",
+        "class": "main"
+      },
+      {
+        "type": "h264_aac_mp4_http_na_na",
+        "url": "https://media.example/zdf/die-last-der-luegen/mp4-main.mp4",
+        "quality": "hd",
+        "hd": true,
+        "mimeType": "video/mp4",
+        "language": "deu",
+        "class": "main"
+      },
+      {
+        "type": "h264_aac_ts_http_m3u8_http",
+        "url": "https://media.example/zdf/die-last-der-luegen/hls-ot.m3u8?audiotrack=0:eng:Originalton%20englisch,1:deu:TV%20Ton,2:deu:Audiodeskription",
+        "quality": "auto",
+        "hd": true,
+        "mimeType": "application/x-mpegURL",
+        "language": "eng",
+        "class": "ot"
+      },
+      {
+        "type": "h264_aac_mp4_http_na_na",
+        "url": "https://media.example/zdf/die-last-der-luegen/mp4-ot.mp4",
+        "quality": "hd",
+        "hd": true,
+        "mimeType": "video/mp4",
+        "language": "eng",
+        "class": "ot"
+      },
+      {
+        "type": "h264_aac_ts_http_m3u8_http",
+        "url": "https://media.example/zdf/die-last-der-luegen/hls-ad.m3u8?audiotrack=0:deu:Audiodeskription,1:deu:TV%20Ton,2:eng:Originalton%20englisch",
+        "quality": "auto",
+        "hd": true,
+        "mimeType": "application/x-mpegURL",
+        "language": "deu",
+        "class": "ad"
+      },
+      {
+        "type": "h264_aac_mp4_http_na_na",
+        "url": "https://media.example/zdf/die-last-der-luegen/mp4-ad.mp4",
+        "quality": "hd",
+        "hd": true,
+        "mimeType": "video/mp4",
+        "language": "deu",
+        "class": "ad"
+      }
+    ]
+  }
+}

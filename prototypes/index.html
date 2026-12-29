@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>HörMediathek – Prototyp (experimentell)</title>
+<style>
+:root{--bg:#fbfcfb;--fg:#14201f;--mut:#475654;--card:#e9f0ee;--acc:#0a6b63;--on:#fff;--warn:#7a4300;--bd:#7d8d8a}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1514;--fg:#e8f0ee;--mut:#aebdba;--card:#18221f;--acc:#6fd6c8;--on:#06201d;--warn:#ffc880;--bd:#60726e}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+main,header{max-width:640px;margin:0 auto;padding:0 14px}main{padding-bottom:110px}
+h1{font-size:1.35rem;margin:12px 0 8px}h2{font-size:1.1rem;margin:0 0 6px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;min-width:48px;padding:8px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);cursor:pointer}
+button[aria-pressed=true],button.pri{background:var(--acc);color:var(--on);border-color:var(--acc)}
+input[type=text],input[type=url],input[type=search],select,textarea{width:100%;min-height:48px;padding:8px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg)}
+input[type=checkbox]{width:24px;height:24px;flex:none}
+label.cb{display:flex;gap:10px;align-items:center;min-height:48px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border-radius:12px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input{flex:1}
+.chip{display:inline-block;padding:1px 10px;border-radius:99px;border:1px solid var(--bd);font-size:.85rem}
+.warn{color:var(--warn)}.mut{color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--bd)}
+nav button{flex:1;padding:8px 2px}
+.play{width:80px;height:80px;border-radius:50%;font-size:1.5rem}
+.ctl{display:flex;gap:12px;justify-content:center;align-items:center;margin:12px 0}
+#v{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#v.on{position:static;display:block;width:100%;max-width:640px;margin:8px auto;opacity:1;pointer-events:auto}
+pre,textarea{font:.8rem/1.4 ui-monospace,monospace}pre{white-space:pre-wrap;word-break:break-all}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--bd);padding:4px 6px;text-align:left;font-size:.85rem}
+#err:empty,#off:empty{display:none}#err{border:2px solid var(--warn);border-radius:10px;padding:10px;margin:8px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><p class="mut" style="margin:6px 0">HörMediathek · Prototyp · experimentell</p><div id="off" class="warn" role="status"></div><div id="err" role="alert"></div></header>
+<video id="v" playsinline preload="metadata" aria-hidden="true"></video>
+<main id="main"></main>
+<div id="live" role="status" aria-live="polite" style="position:absolute;left:-9999px"></div>
+<nav aria-label="Hauptnavigation"></nav>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<!-- ASSUMPTION: hls.js 1.5.17 via CDN (version from memory, not re-verified; add SRI hash after checking) -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script>
+'use strict';
+// ===== MODULE: domain
+/** @typedef {'separate-hoerfilm'|'separate-ad-track'|'mixed-ad-track'|'unverified'|'not-ad'} AdStatus */
+/** @typedef {{id:string,language?:string,label?:string,isAudioDescription?:boolean,channels?:number,codec?:string,isDefault?:boolean}} AudioTrack */
+/** @typedef {{id:string,source:'zdf'|'kika'|'mediathekview',title:string,series?:string,episode?:string,description?:string,durationSeconds?:number,ageRating?:string,publicUrl:string,streamUrl?:string,adStatus:AdStatus,audioTracks?:AudioTrack[],lastVerifiedAt?:string}} MediaItem */
+const AD = Object.freeze({SEP_FILM:'separate-hoerfilm',SEP_TRACK:'separate-ad-track',MIXED:'mixed-ad-track',UNVERIFIED:'unverified',NOT_AD:'not-ad'});
+const AD_STATUSES = Object.values(AD);
+const AD_POSITIVE = [AD.SEP_FILM, AD.SEP_TRACK, AD.MIXED];
+const AD_TEXT = {'separate-hoerfilm':'Hörfilmfassung (Hörtest bestätigt)','separate-ad-track':'AD-Spur (Hörtest bestätigt)','mixed-ad-track':'AD im Ton gemischt (Hörtest bestätigt)','unverified':'AD nicht verifiziert','not-ad':'keine AD (Kontrolle dokumentiert)'};
+// Verification = deliberate user action; needs track/version, time in content, 2 confirmations.
+function hasListeningProof(v){return !!(v && v.lastVerifiedAt && v.selection !== undefined && v.selection !== '' && v.confirmations >= 2 && v.positionSeconds >= 0);}
+// Displayed status. Flags, titles, manifest hints and empty listening tests NEVER yield a verified status. 'not-ad' is never set automatically.
+function effectiveAdStatus(item, v){
+  const cand = (v && v.status) || (item && item.adStatus);
+  if(!AD_STATUSES.includes(cand)) return AD.UNVERIFIED;
+  if(AD_POSITIVE.includes(cand)) return hasListeningProof(v) ? cand : AD.UNVERIFIED;
+  if(cand === AD.NOT_AD) return (item && item.controlMethod) ? cand : AD.UNVERIFIED;
+  return AD.UNVERIFIED;
+}
+function trackEvidence(track, v){
+  if(hasListeningProof(v) && String(v.selection) === String(track.id)) return 'listening';
+  return track.isAudioDescription ? 'manifest-hint' : 'none';
+}
+
+// ===== MODULE: adapters
+const MVW_ENDPOINT = 'https://mediathekviewweb.de/api/query'; // UNVERIFIED (from memory): endpoint, request and response shape
+const str = v => typeof v === 'string' && v.trim() ? v.trim() : undefined;
+const hash = s => { let h = 5381; for(const c of String(s)) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+const adHint = t => /audiodeskription|hörfassung|hörfilm/i.test(t || '');
+function withTimeout(ms, outer){const c = new AbortController();const t = setTimeout(() => c.abort(), ms);if(outer) outer.addEventListener('abort', () => c.abort());return {signal:c.signal, done:() => clearTimeout(t)};}
+function classifyError(e){
+  if(e && e.name === 'AbortError') return 'Zeitüberschreitung oder Abbruch';
+  if(e instanceof SyntaxError) return 'Formatfehler (Antwort ist kein gültiges JSON)';
+  if(e && e.code === 'FORMAT') return 'Formatfehler (unerwartete Struktur)';
+  if(e && e.code === 'HTTP') return 'HTTP-Fehler ' + e.status;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return 'Offline';
+  return 'Netzwerk- oder CORS-Fehler (im Browser nicht unterscheidbar)';
+}
+const DEMO = [
+  {item:{id:'demo-1',source:'zdf',title:'Synthetisch: Der Mond im Kirschbaum',series:'Demo-Reihe A',episode:'1',description:'Synthetischer Eintrag, kein echter Stream.',durationSeconds:1500,publicUrl:'https://example.invalid/zdf/1',adStatus:AD.SEP_FILM,
+    verification:{lastVerifiedAt:'2000-01-01T00:00:00Z',selection:'film',status:AD.SEP_FILM,positionSeconds:60,confirmations:2,synthetic:true}},channel:'zdf'},
+  {item:{id:'demo-2',source:'kika',title:'Synthetisch: Fuchs und Fähre',series:'Demo-Reihe A',episode:'2',description:'Synthetisch, Status unbekannt.',durationSeconds:900,publicUrl:'https://example.invalid/kika/2',adStatus:AD.UNVERIFIED},channel:'kika'},
+  {item:{id:'demo-3',source:'zdf',title:'Synthetisch: Nachtzug (Audiodeskription)',description:'Titel nennt AD – das ist nur ein Hinweis.',durationSeconds:2400,publicUrl:'https://example.invalid/zdf/3',adStatus:AD.UNVERIFIED},channel:'zdf'},
+  {item:{id:'demo-4',source:'kika',title:'Synthetisch: Kontrollfall ohne AD',description:'Synthetische Negativkontrolle.',durationSeconds:600,publicUrl:'https://example.invalid/kika/4',adStatus:AD.NOT_AD,controlMethod:'synthetic-control'},channel:'kika'}
+].map(r => Object.assign(r, {synthetic:true, hint:adHint(r.item.title + ' ' + r.item.description)}));
+const FixtureAdapter = {
+  async search(q, {sources}={}){const s = (q || '').toLowerCase();return DEMO.filter(r => (!sources || sources.includes(r.channel)) && (r.item.title + ' ' + (r.item.description || '')).toLowerCase().includes(s));},
+  async resolve(item){return item;}
+};
+function mvwToItem(r){
+  if(!r || typeof r !== 'object') return null;
+  const c = String(r.channel || '').toLowerCase(), ch = c.includes('zdf') ? 'zdf' : c.includes('kika') ? 'kika' : null;
+  if(!ch) return null;
+  const title = str(r.title) || '(ohne Titel)', d = Number(r.duration);
+  const sUrl = [r.url_video_hd, r.url_video, r.url_video_low].find(u => typeof u === 'string' && /\.m3u8(\?|$)/i.test(u));
+  const item = {id:'mvw-' + (r.id || hash(title + r.timestamp)), source:'mediathekview', title, series:str(r.topic), description:str(r.description),
+    durationSeconds:Number.isFinite(d) && d > 0 ? d : undefined, publicUrl:str(r.url_website) || '', streamUrl:sUrl, adStatus:AD.UNVERIFIED};
+  return {item, channel:ch, hint:adHint(title + ' ' + (item.description || ''))};
+}
+const MediathekViewWebAdapter = {
+  async search(q, {sources=['zdf','kika'], signal}={}){
+    const t = withTimeout(10000, signal);
+    try{
+      const body = JSON.stringify({queries:[{fields:['title','topic'],query:q}],sortBy:'timestamp',sortOrder:'desc',future:false,offset:0,size:40});
+      // text/plain keeps this a CORS "simple" request (no preflight). UNVERIFIED that the server accepts it.
+      const r = await fetch(MVW_ENDPOINT, {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body, signal:t.signal, credentials:'omit'});
+      if(!r.ok){const e = new Error('http');e.code = 'HTTP';e.status = r.status;throw e;}
+      const j = await r.json(), arr = j && j.result && j.result.results;
+      if(!Array.isArray(arr)){const e = new Error('format');e.code = 'FORMAT';throw e;}
+      return arr.map(mvwToItem).filter(x => x && sources.includes(x.channel));
+    } finally {t.done();}
+  },
+  async resolve(item){return item;}
+};
+const ManualUrlAdapter = {
+  async search(){return [];},
+  // ASSUMPTION: Spec 001 has no 'manual' source; 'mediathekview' is a placeholder (open question).
+  async resolve(url){return {id:'manual-' + hash(url), source:'mediathekview', title:'Manueller Stream (lokal)', publicUrl:'', streamUrl:url, adStatus:AD.UNVERIFIED};}
+};
+
+// ===== MODULE: hls-tracks
+function parseAttrs(s){const o = {};const re = /([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g;let m;while((m = re.exec(s))) o[m[1]] = m[3] !== undefined ? m[3] : m[2];return o;}
+function parseManifestAudioMedia(text){
+  return String(text || '').split(/\r?\n/).filter(l => l.startsWith('#EXT-X-MEDIA:')).map(l => parseAttrs(l.slice(13))).filter(a => a.TYPE === 'AUDIO')
+    .map((a, i) => ({id:i, groupId:a['GROUP-ID'], name:a.NAME, lang:a.LANGUAGE, default:a.DEFAULT === 'YES', characteristics:a.CHARACTERISTICS, channels:a.CHANNELS}));
+}
+// isAudioDescription=true means only "manifest says describes-video" (hint). false means "no hint", NOT "not AD".
+function normalizeAudioTracks(raw){
+  return (Array.isArray(raw) ? raw : []).map((t, i) => {
+    const ch = t.characteristics || (t.attrs && t.attrs.CHARACTERISTICS) || '';
+    const n = parseInt(String(t.channels || (t.attrs && t.attrs.CHANNELS) || '').split('/')[0], 10);
+    return {id:String(t.id !== undefined ? t.id : i), language:t.lang || t.language || undefined, label:t.name || t.label || undefined,
+      isAudioDescription:/public\.accessibility\.describes-video/i.test(ch), channels:Number.isFinite(n) ? n : undefined, codec:t.audioCodec || t.codec || undefined, isDefault:!!(t.default || t.isDefault)};
+  });
+}
+
+// ===== MODULE: storage
+const KEY = 'hm.state', VER = 1;
+const defaults = () => ({version:VER, favorites:[], positions:{}, series:[], lib:{}, verifications:{}, settings:{preferAd:false, demo:true, speed:1}});
+const MIGRATIONS = {0: s => Object.assign(defaults(), s, {version:1})}; // stub: add vN -> vN+1 steps here
+function migrate(raw){
+  if(!raw || typeof raw !== 'object') return defaults();
+  let s = raw, v = Number.isInteger(s.version) ? s.version : 0;
+  while(v < VER){const m = MIGRATIONS[v];if(!m) return defaults();s = m(s);v = s.version;}
+  const d = defaults();
+  return Object.assign(d, s, {settings:Object.assign(d.settings, s.settings)});
+}
+function loadState(){try{return migrate(JSON.parse(localStorage.getItem(KEY)));}catch(e){return defaults();}}
+function saveState(s){try{localStorage.setItem(KEY, JSON.stringify(s));return true;}catch(e){return false;}}
+// Export/import drop anything URL-like and everything from manual streams.
+function scrub(x){
+  if(typeof x === 'string') return (/^manual-/.test(x) || /https?:\/\//i.test(x)) ? undefined : x;
+  if(Array.isArray(x)) return x.map(scrub).filter(v => v !== undefined);
+  if(x && typeof x === 'object'){const o = {};for(const [k, v] of Object.entries(x)){if(/^manual-/.test(k)) continue;const c = scrub(v);if(c !== undefined) o[k] = c;}return o;}
+  return x;
+}
+const exportState = s => scrub(JSON.parse(JSON.stringify(s)));
+
+// ===== MODULE: cors-probe
+function makeProbeRecord(resourceType, res){
+  const r = {appOrigin:typeof location !== 'undefined' ? location.origin : 'unknown', resourceType, timestamp:new Date().toISOString(), url:'https://example.invalid/<redacted>', browserResult:res.browserResult};
+  if(res.httpStatus !== undefined) r.httpStatus = res.httpStatus;
+  if(res.corsHeaders && Object.keys(res.corsHeaders).length) r.corsHeaders = res.corsHeaders;
+  if(r.browserResult !== 'ok') r.cause = 'unknown'; // cause is not observable from the browser
+  return r;
+}
+// Manually triggered GET, no credentials, body never read or stored.
+async function corsProbeFetch(url, type){
+  const t = withTimeout(10000);
+  try{
+    const r = await fetch(url, {method:'GET', mode:'cors', credentials:'omit', cache:'no-store', signal:t.signal});
+    const h = {}, a = r.headers.get('access-control-allow-origin');
+    if(a) h['access-control-allow-origin'] = a; // only readable if the browser exposes it
+    try{if(r.body) r.body.cancel();}catch(e){}
+    return makeProbeRecord(type, {browserResult:'ok', httpStatus:r.status, corsHeaders:h});
+  }catch(e){
+    const off = (typeof navigator !== 'undefined' && navigator.onLine === false) || (e && e.name === 'AbortError');
+    return makeProbeRecord(type, {browserResult:off ? 'network-error' : 'blocked-or-unknown'});
+  }finally{t.done();}
+}
+let lastSegment = null; // observation only, set by hls.js events during normal playback
+function observeSegment(ok, status){lastSegment = makeProbeRecord('segment-observed', {browserResult:ok ? 'ok' : 'blocked-or-unknown', httpStatus:status > 0 ? status : undefined});}
+
+// ===== MODULE: player
+const S = (typeof localStorage !== 'undefined') ? loadState() : defaults();
+const U = {tab:'search', q:'', src:{zdf:true, kika:true}, results:[], cur:null, channel:'', tracks:[], active:null, showVideo:false, resume:null, probe:'', tests:null, seriesId:null, busy:false};
+const Sleep = {mode:null, endsAt:0};
+const P = {hls:null, v:null, lastSave:0};
+function announce(t){const l = document.getElementById('live');if(l) l.textContent = t;}
+function showErr(t){const e = document.getElementById('err');if(e) e.textContent = t || '';if(t) announce(t);}
+function playerLoad(url){
+  const v = P.v;
+  if(P.hls){P.hls.destroy();P.hls = null;}
+  U.tracks = [];U.active = null;lastSegment = null;showErr('');
+  if(typeof Hls !== 'undefined' && Hls.isSupported()){
+    const h = P.hls = new Hls();
+    h.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+      U.tracks = normalizeAudioTracks(h.audioTracks);U.active = String(h.audioTrack);
+      if(S.settings.preferAd){const ad = U.tracks.find(t => t.isAudioDescription);if(ad) h.audioTrack = Number(ad.id);} // only with "AD-Spur bevorzugen"
+      render();
+    });
+    h.on(Hls.Events.AUDIO_TRACK_SWITCHED, (e, d) => {U.active = String(d.id);render();});
+    h.on(Hls.Events.FRAG_LOADED, () => observeSegment(true));
+    h.on(Hls.Events.ERROR, (e, d) => {
+      if(d && d.details === 'fragLoadError') observeSegment(false, d.response && d.response.code);
+      if(d && d.fatal) showErr('Wiedergabefehler (' + (d.details || 'unbekannt') + '). Mögliche Ursachen: CORS, Netzwerk, ungültiges Manifest – im Browser nicht unterscheidbar.');
+    });
+    h.loadSource(url);h.attachMedia(v);
+  }else if(v.canPlayType('application/vnd.apple.mpegurl')){
+    v.src = url; // native HLS: no track list available in this prototype
+  }else{showErr('Dieser Browser kann HLS nicht abspielen (weder hls.js noch natives HLS verfügbar).');}
+}
+function skip(d){const v = P.v;v.currentTime = Math.max(0, Math.min(isFinite(v.duration) ? v.duration : 1e9, v.currentTime + d));}
+function togglePlay(){const v = P.v;if(!v.src && !P.hls) return showErr('Nichts geladen.');if(v.paused) v.play().catch(e => showErr('Wiedergabe blockiert: ' + e.name));else v.pause();}
+function setRate(r){r = Math.round(Math.min(1.5, Math.max(0.8, r)) * 10) / 10;P.v.playbackRate = r;S.settings.speed = r;saveState(S);tickUi();}
+function currentSeries(){return S.series.find(s => s.id === U.seriesId) || S.series.find(s => U.cur && s.items.includes(U.cur.id));}
+function step(dir){
+  const s = currentSeries();if(!s || !U.cur) return announce('Keine Hörreihe aktiv.');
+  const id = s.items[s.items.indexOf(U.cur.id) + dir];if(!id) return announce('Kein weiterer Titel in der Hörreihe.');
+  U.seriesId = s.id;openItem(S.lib[id]);
+}
+function openItem(item){
+  if(!item) return;
+  U.cur = item;U.channel = (S.lib[item.id] && S.lib[item.id].channel) || U.channel;U.tab = 'player';U.resume = null;
+  if(item.streamUrl) playerLoad(item.streamUrl);
+  else{if(P.hls){P.hls.destroy();P.hls = null;}P.v.removeAttribute('src');U.tracks = [];showErr('Für diesen Eintrag ist kein HLS-Stream bekannt (Demo oder Stream-URL wird nicht gespeichert). Bitte neu suchen oder manuelle URL nutzen.');}
+  const p = S.positions[item.id];if(p > 5) U.resume = p;
+  updateMediaSession();render();
+}
+function updateMediaSession(){
+  if(!('mediaSession' in navigator) || !U.cur) return;
+  const v = P.v, set = (a, f) => {try{navigator.mediaSession.setActionHandler(a, f);}catch(e){}};
+  try{const s = currentSeries();navigator.mediaSession.metadata = new MediaMetadata({title:U.cur.title, artist:(U.channel || U.cur.source).toUpperCase(), album:(s && s.name) || U.cur.series || ''});}catch(e){}
+  set('play', () => v.play()); set('pause', () => v.pause()); set('seekbackward', () => skip(-30)); set('seekforward', () => skip(30));
+  set('previoustrack', () => step(-1)); set('nexttrack', () => step(1)); set('seekto', d => {v.currentTime = d.seekTime;});
+}
+function startSleep(m){
+  stopSleep();if(m === 'off') return;
+  Sleep.mode = m;Sleep.endsAt = m === 'episode' ? 0 : Date.now() + m * 60000;announce('Sleep-Timer gestartet.');tickUi();
+}
+function stopSleep(){Sleep.mode = null;if(P.v) P.v.volume = 1;}
+function sleepRemaining(){const v = P.v;return Sleep.mode === 'episode' ? (isFinite(v.duration) ? v.duration - v.currentTime : Infinity) : (Sleep.endsAt - Date.now()) / 1000;}
+function sleepTick(){
+  if(!Sleep.mode) return;
+  const r = sleepRemaining();
+  if(r <= 0){P.v.pause();stopSleep();announce('Sleep-Timer: Wiedergabe beendet.');}
+  else P.v.volume = r <= 20 ? Math.max(0, r / 20) : 1; // soft fade; Android honoring programmatic volume is UNVERIFIED
+  tickUi();
+}
+function bindVideo(){
+  const v = P.v;v.playbackRate = S.settings.speed || 1;
+  v.addEventListener('timeupdate', () => {
+    if(U.cur && Date.now() - P.lastSave > 5000){P.lastSave = Date.now();S.positions[U.cur.id] = Math.floor(v.currentTime);saveState(S);}
+    try{if(isFinite(v.duration) && 'mediaSession' in navigator) navigator.mediaSession.setPositionState({duration:v.duration, playbackRate:v.playbackRate, position:v.currentTime});}catch(e){}
+    tickUi();
+  });
+  ['play', 'pause', 'loadedmetadata'].forEach(n => v.addEventListener(n, tickUi));
+  v.addEventListener('ended', () => {if(U.cur){delete S.positions[U.cur.id];saveState(S);}if(Sleep.mode === 'episode'){stopSleep();return;}step(1);});
+  v.addEventListener('error', () => showErr('Medienfehler im Player (Code ' + (v.error && v.error.code) + ').'));
+  setInterval(sleepTick, 500);
+}
+
+// ===== MODULE: ui
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => {s = Math.max(0, Math.floor(s || 0));const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + x;};
+const verOf = it => S.verifications[it.id] || it.verification;
+function badge(r){
+  const st = effectiveAdStatus(r.item, verOf(r.item));
+  return `<span class="chip">${esc(AD_TEXT[st])}</span>` + (r.hint ? ' <span class="chip">Hinweis, nicht bestätigt: Titel nennt Audiodeskription</span>' : '') + (r.synthetic ? ' <span class="chip">synthetisch</span>' : '');
+}
+function viewSearch(){
+  const chips = ['zdf', 'kika'].map(c => `<button type="button" data-act="chip" data-v="${c}" aria-pressed="${U.src[c]}">${c.toUpperCase()}</button>`).join('');
+  const cards = U.results.map((r, i) => `<article class="card"><h2>${esc(r.item.title)}</h2><p class="mut">${esc((r.channel || '').toUpperCase())}${r.item.durationSeconds ? ' · ' + fmt(r.item.durationSeconds) : ''}</p>
+    <p>${esc(r.item.description || '')}</p><p>${badge(r)}</p><div class="row"><button class="pri" data-act="open" data-i="${i}">Öffnen</button><button data-act="fav" data-i="${i}" aria-pressed="${S.favorites.includes(r.item.id)}">Favorit</button></div></article>`).join('');
+  return `<h1>Suche</h1><form id="sf" class="row" role="search"><input type="search" id="q" aria-label="Suchbegriff" value="${esc(U.q)}"><button class="pri">Suchen</button></form>
+  <div class="row">${chips}<label class="cb"><input type="checkbox" id="live" ${S.settings.demo ? '' : 'checked'}>Live (experimentell, MediathekViewWeb)</label></div>
+  <p class="${S.settings.demo ? 'mut' : 'warn'}">${S.settings.demo ? 'Demo (synthetisch): keine echten Senderdaten.' : 'Live ist experimentell: Endpunkt und Format sind unverifiziert. Ergebnisse gelten immer als „nicht verifiziert“.'}</p>
+  <div>${U.busy ? 'Suche läuft …' : cards || '<p>Keine Ergebnisse. Suchbegriff eingeben und „Suchen“ wählen.</p>'}</div>
+  <form id="mf" class="card"><h2>Manuelle .m3u8-URL</h2><p class="mut">Öffentliche URL, nur lokal im Speicher; wird weder gespeichert noch exportiert.</p><div class="row"><input type="url" id="murl" aria-label="m3u8-URL" autocomplete="off" placeholder="https://…/master.m3u8"><button class="pri">Abspielen</button></div></form>`;
+}
+function viewPlayer(){
+  const it = U.cur;if(!it) return '<h1>Player</h1><p>Nichts geladen. Öffne einen Titel aus der Suche oder gib eine manuelle URL ein.</p>';
+  const v = verOf(it), st = effectiveAdStatus(it, v), s = currentSeries();
+  const tr = U.tracks.map(t => {const e = trackEvidence(t, v);return `<li class="card"><div class="row"><div style="flex:1"><strong>${esc(t.label || 'Spur ' + t.id)}</strong> <span class="mut">${esc(t.language || '?')}${t.channels ? ' · ' + t.channels + ' Kanäle' : ''}${t.codec ? ' · ' + esc(t.codec) : ''}${t.isDefault ? ' · Standard' : ''}</span><br>
+    ${e === 'listening' ? '<span class="chip">Hörtest bestätigt</span>' : e === 'manifest-hint' ? '<span class="chip">Manifest-Hinweis: als AD gekennzeichnet (nicht bestätigt)</span>' : '<span class="chip">kein AD-Hinweis im Manifest</span>'}</div>
+    <button data-act="track" data-i="${esc(t.id)}" aria-pressed="${U.active === t.id}">Spur wählen</button></div></li>`;}).join('');
+  const at = U.tracks.find(t => t.id === U.active);
+  return `<h1 style="font-size:1.6rem">${esc(it.title)}</h1><p class="mut">${esc((U.channel || it.source).toUpperCase())}${s ? ' · Hörreihe: ' + esc(s.name) : ''}</p>
+  <p><span class="chip">${esc(AD_TEXT[st])}</span></p>
+  ${U.resume ? `<button data-act="resume">Bei ${fmt(U.resume)} fortsetzen</button>` : ''}
+  <p id="aud">${at ? 'Aktive Spur: ' + esc(at.label || at.id) : 'Aktive Spur: unbekannt (keine Spurliste verfügbar)'}</p>
+  <ul style="list-style:none;padding:0">${tr}</ul>
+  <div class="row"><button data-act="vid" aria-pressed="${U.showVideo}">Bild anzeigen</button><button data-act="verify">Hörtest bestätigen …</button></div>
+  <p class="mut">Hinweis: Das Video wird technisch weiter übertragen, auch wenn es ausgeblendet ist (verdeckte Videowiedergabe ≠ reine Audioübertragung).</p>
+  <div class="card"><div class="row"><span id="pos">0:00</span><input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Fortschritt" style="flex:1"><span id="dur">0:00</span></div>
+  <div class="ctl"><button data-act="prev" aria-label="Vorheriger Titel">⏮</button><button data-act="skip" data-d="-30" aria-label="30 Sekunden zurück">−30</button><button class="pri play" id="pp" data-act="play" aria-label="Wiedergabe">▶</button><button data-act="skip" data-d="30" aria-label="30 Sekunden vor">+30</button><button data-act="next" aria-label="Nächster Titel">⏭</button></div>
+  <div class="row" style="justify-content:center"><button data-act="rate" data-d="-0.1" aria-label="Langsamer">−</button><span id="rate">1.0×</span><button data-act="rate" data-d="0.1" aria-label="Schneller">+</button></div></div>
+  <div class="card"><h2>Sleep-Timer</h2><div class="row">${[15, 30, 45, 60].map(m => `<button data-act="sleep" data-d="${m}">${m} min</button>`).join('')}<button data-act="sleep" data-d="episode">Ende der Folge</button><button data-act="sleep" data-d="off">Aus</button></div><p id="stim" class="mut">Kein Timer aktiv.</p></div>`;
+}
+function viewLists(){
+  const fav = S.favorites.map(id => S.lib[id]).filter(Boolean).map(i => `<li><button data-act="openlib" data-i="${esc(i.id)}">${esc(i.title)}</button></li>`).join('') || '<li>Noch keine Favoriten.</li>';
+  const ser = S.series.map(s => `<div class="card"><h2>${esc(s.name)}</h2><ol>${s.items.map(id => `<li><button data-act="openlib" data-s="${esc(s.id)}" data-i="${esc(id)}">${esc((S.lib[id] || {title:id}).title)}</button></li>`).join('')}</ol>
+    <div class="row">${U.cur ? `<button data-act="addto" data-s="${esc(s.id)}">Aktuellen Titel hinzufügen</button>` : ''}<button data-act="delser" data-s="${esc(s.id)}">Reihe löschen</button></div></div>`).join('');
+  return `<h1>Hörreihen &amp; Favoriten</h1><h2>Favoriten</h2><ul style="list-style:none;padding:0">${fav}</ul><h2>Hörreihen</h2>${ser || '<p>Noch keine Hörreihe.</p>'}
+  <form id="nf" class="row"><input type="text" id="nname" aria-label="Name der neuen Hörreihe" placeholder="Name der Hörreihe"><button class="pri">Anlegen</button></form>
+  <p class="mut">Gespeichert werden nur Titel-Metadaten, nie Stream-URLs. Beim Öffnen eines Titels ohne bekannte URL muss neu gesucht werden.</p>`;
+}
+function viewTools(){
+  return `<h1>Einstellungen &amp; Werkzeuge</h1>
+  <label class="cb"><input type="checkbox" id="prefad" ${S.settings.preferAd ? 'checked' : ''}>AD-Spur bevorzugen (nur Manifest-markierte Spur, nicht bestätigt)</label>
+  <div class="card"><h2>CORS-Prüfung</h2><p class="mut">Manuelle GET-Anfrage ohne Zugangsdaten vom aktuellen Origin. Ausgabe enthält keine URL und keine Inhalte.</p>
+  <form id="cf"><input type="url" id="curl" aria-label="URL der Ressource" autocomplete="off" placeholder="URL (wird nicht gespeichert)"><div class="row" style="margin-top:8px"><select id="ctype" aria-label="Ressourcentyp" style="flex:1"><option value="metadata">Metadaten</option><option value="master-manifest">Master-Manifest</option><option value="media-playlist">Media-Playlist</option></select><button class="pri">GET auslösen</button></div></form>
+  <div class="row" style="margin-top:8px"><button data-act="segobs">Segment-Beobachtung übernehmen</button><button data-act="copy">Kopieren</button></div><pre id="cout" aria-label="CORS-Ergebnis">${esc(U.probe)}</pre></div>
+  <div class="card"><h2>Export / Import (JSON, ohne URLs)</h2><div class="row"><button data-act="export">Export anzeigen</button><button data-act="import">Import aus Feld</button></div><textarea id="io" rows="5" aria-label="Export oder Import"></textarea></div>
+  <div class="card"><h2>Selbsttest</h2><button data-act="selftest">Selbsttest ausführen</button>${U.tests ? `<table><tr><th>Test</th><th>Ergebnis</th></tr>${U.tests.map(t => `<tr><td>${esc(t.name)}</td><td>${t.ok ? 'bestanden' : 'FEHLER ' + esc(t.detail || '')}</td></tr>`).join('')}</table>` : ''}</div>
+  <div class="card"><h2>Grenzen</h2><p>Sperrbildschirm, Bluetooth-Tasten und Hintergrundwiedergabe hängen von Browser und Android ab und sind nicht garantiert; manuell testen. Autoplay kann blockiert werden. Live-Suche und Streams können an CORS scheitern; es gibt bewusst keinen Proxy.</p></div>`;
+}
+const VIEWS = {search:viewSearch, player:viewPlayer, lists:viewLists, tools:viewTools};
+function render(){
+  $('#main').innerHTML = VIEWS[U.tab]();
+  $('nav').innerHTML = [['search', 'Suche'], ['player', 'Player'], ['lists', 'Reihen'], ['tools', 'Mehr']].map(([k, l]) => `<button data-act="tab" data-i="${k}" aria-pressed="${U.tab === k}">${l}</button>`).join('');
+  P.v.className = U.showVideo ? 'on' : '';P.v.setAttribute('aria-hidden', U.showVideo ? 'false' : 'true');
+  tickUi();
+}
+function tickUi(){
+  const v = P.v, g = id => document.getElementById(id);
+  if(g('pos')) g('pos').textContent = fmt(v.currentTime);
+  if(g('dur')) g('dur').textContent = isFinite(v.duration) ? fmt(v.duration) : '–';
+  if(g('seek') && document.activeElement !== g('seek')){g('seek').max = isFinite(v.duration) ? Math.floor(v.duration) : 1;g('seek').value = Math.floor(v.currentTime);}
+  if(g('pp')){g('pp').textContent = v.paused ? '▶' : '⏸';g('pp').setAttribute('aria-label', v.paused ? 'Wiedergabe' : 'Pause');}
+  if(g('rate')) g('rate').textContent = v.playbackRate.toFixed(1) + '×';
+  if(g('stim')) g('stim').textContent = Sleep.mode ? 'Sleep-Timer: noch ' + (isFinite(sleepRemaining()) ? fmt(sleepRemaining()) : 'bis Ende der Folge') : 'Kein Timer aktiv.';
+}
+function verifyDialog(){
+  const d = $('#dlg'), opts = U.tracks.map(t => `<option value="${esc(t.id)}">${esc(t.label || 'Spur ' + t.id)}</option>`).join('') + '<option value="film">Separate Hörfilmfassung (eigener Eintrag)</option>';
+  d.innerHTML = `<form id="vf"><h2 id="dlgt">Hörtest bestätigen</h2><p>Bestätige nur, was du tatsächlich als Audiodeskription gehört hast.</p>
+  <label>Gewählte Spur/Fassung<select id="vsel">${opts}</select></label><label>Art<select id="vst"><option value="${AD.SEP_TRACK}">Separater AD-Audiotrack</option><option value="${AD.SEP_FILM}">Separate Hörfilmfassung</option><option value="${AD.MIXED}">AD im Ton gemischt</option></select></label>
+  <p>Zeitpunkt im Inhalt: <strong>${fmt(P.v.currentTime)}</strong></p><label>Notiz (ohne URLs)<textarea id="vnote" rows="2"></textarea></label>
+  <label class="cb"><input type="checkbox" id="c1">Ich habe Audiodeskription deutlich gehört.</label><label class="cb"><input type="checkbox" id="c2">Die gewählte Spur/Fassung war dabei aktiv.</label>
+  <div class="row"><button class="pri" value="ok">Bestätigen</button><button type="button" data-act="dlgx">Abbrechen</button></div></form>`;
+  d.showModal();
+}
+async function doSearch(){
+  U.busy = true;render();showErr('');
+  const sources = Object.keys(U.src).filter(k => U.src[k]);
+  try{U.results = await (S.settings.demo ? FixtureAdapter : MediathekViewWebAdapter).search(U.q, {sources});}
+  catch(e){U.results = [];showErr('Live-Suche fehlgeschlagen: ' + classifyError(e) + '. Es wird nichts umgangen.');}
+  U.busy = false;render();
+}
+const ACT = {
+  tab:d => {U.tab = d.i;render();},
+  chip:d => {U.src[d.v] = !U.src[d.v];render();},
+  open:async d => {const r = U.results[+d.i];const it = await (S.settings.demo ? FixtureAdapter : MediathekViewWebAdapter).resolve(r.item);S.lib[it.id] = {id:it.id, source:it.source, title:it.title, series:it.series, durationSeconds:it.durationSeconds, channel:r.channel};saveState(S);U.channel = r.channel;openItem(it);},
+  fav:d => {const it = U.results[+d.i].item, r = U.results[+d.i];S.lib[it.id] = {id:it.id, source:it.source, title:it.title, durationSeconds:it.durationSeconds, channel:r.channel};const k = S.favorites.indexOf(it.id);k < 0 ? S.favorites.push(it.id) : S.favorites.splice(k, 1);saveState(S);render();},
+  openlib:d => {if(d.s) U.seriesId = d.s;openItem(S.lib[d.i]);},
+  play:() => togglePlay(), skip:d => skip(+d.d), prev:() => step(-1), next:() => step(1), rate:d => setRate(P.v.playbackRate + +d.d),
+  resume:() => {P.v.currentTime = U.resume;U.resume = null;render();},
+  track:d => {if(P.hls){P.hls.audioTrack = Number(d.i);U.active = d.i;render();}},
+  vid:() => {U.showVideo = !U.showVideo;render();},
+  sleep:d => startSleep(d.d === 'off' || d.d === 'episode' ? d.d : +d.d),
+  verify:() => verifyDialog(), dlgx:() => $('#dlg').close(),
+  addto:d => {const s = S.series.find(x => x.id === d.s);if(s && U.cur && !s.items.includes(U.cur.id)){s.items.push(U.cur.id);if(!S.lib[U.cur.id])S.lib[U.cur.id] = {id:U.cur.id, source:U.cur.source, title:U.cur.title, channel:U.channel};saveState(S);render();}},
+  delser:d => {S.series = S.series.filter(x => x.id !== d.s);saveState(S);render();},
+  segobs:() => {U.probe = lastSegment ? JSON.stringify(lastSegment, null, 1) : 'Noch keine Segment-Beobachtung. Erst normal abspielen.';render();},
+  copy:() => {const t = $('#cout').textContent;if(navigator.clipboard) navigator.clipboard.writeText(t).then(() => announce('Kopiert.'), () => showErr('Kopieren nicht möglich.'));},
+  export:() => {$('#io').value = JSON.stringify(exportState(S), null, 1);},
+  import:() => {try{const n = migrate(scrub(JSON.parse($('#io').value)));Object.assign(S, n);saveState(S);announce('Import abgeschlossen.');render();}catch(e){showErr('Import fehlgeschlagen: kein gültiges JSON.');}},
+  selftest:() => {U.tests = runSelfTests();render();}
+};
+function bindUi(){
+  document.addEventListener('click', e => {const b = e.target.closest('[data-act]');if(b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset);});
+  document.addEventListener('input', e => {if(e.target.id === 'q') U.q = e.target.value;if(e.target.id === 'seek') P.v.currentTime = +e.target.value;});
+  document.addEventListener('change', e => {
+    if(e.target.id === 'live'){S.settings.demo = !e.target.checked;U.results = [];saveState(S);render();}
+    if(e.target.id === 'prefad'){S.settings.preferAd = e.target.checked;saveState(S);}
+  });
+  document.addEventListener('submit', async e => {
+    e.preventDefault();const id = e.target.id;
+    if(id === 'sf') doSearch();
+    if(id === 'mf'){const u = $('#murl').value.trim();if(!/^https?:\/\//i.test(u)) return showErr('Bitte eine http(s)-URL eingeben.');U.channel = 'manuell';openItem(await ManualUrlAdapter.resolve(u));}
+    if(id === 'nf'){const n = $('#nname').value.trim();if(n){S.series.push({id:'s' + Date.now().toString(36), name:n, items:[]});saveState(S);render();}}
+    if(id === 'cf'){const u = $('#curl').value.trim();if(!/^https?:\/\//i.test(u)) return showErr('Bitte eine http(s)-URL eingeben.');U.probe = 'Anfrage läuft …';render();U.probe = JSON.stringify(await corsProbeFetch(u, $('#ctype').value), null, 1);render();}
+    if(id === 'vf'){
+      if(!$('#c1').checked || !$('#c2').checked) return showErr('Beide Bestätigungen sind nötig.');
+      const note = (scrub($('#vnote').value) || '').slice(0, 200);
+      S.verifications[U.cur.id] = {lastVerifiedAt:new Date().toISOString(), selection:$('#vsel').value, status:$('#vst').value, positionSeconds:Math.floor(P.v.currentTime), note, confirmations:2};
+      saveState(S);$('#dlg').close();announce('Hörtest gespeichert (lokal).');render();
+    }
+  });
+  const off = () => {$('#off').textContent = navigator.onLine ? '' : 'Offline: Suche und Streams sind nicht verfügbar.';};
+  window.addEventListener('online', off);window.addEventListener('offline', off);off();
+}
+function init(){P.v = document.getElementById('v');bindVideo();bindUi();render();}
+
+// ===== Selbsttest (pure functions only)
+function runSelfTests(){
+  const T = [], t = (name, f) => {try{const r = f();T.push({name, ok:r === true, detail:r === true ? '' : String(r)});}catch(e){T.push({name, ok:false, detail:e.message});}};
+  const proof = {lastVerifiedAt:'2000-01-01T00:00:00Z', selection:'1', status:AD.SEP_TRACK, positionSeconds:5, confirmations:2};
+  t('AD-Status ohne Hörbeleg → unverified', () => effectiveAdStatus({adStatus:AD.SEP_TRACK}, null) === AD.UNVERIFIED);
+  t('AD-Status mit Hörbeleg bleibt erhalten', () => effectiveAdStatus({adStatus:AD.UNVERIFIED}, proof) === AD.SEP_TRACK);
+  t('Einzelbestätigung reicht nicht', () => effectiveAdStatus({adStatus:AD.SEP_TRACK}, Object.assign({}, proof, {confirmations:1})) === AD.UNVERIFIED);
+  t('Unbekannter Status → unverified', () => effectiveAdStatus({adStatus:'ad'}, null) === AD.UNVERIFIED);
+  t('not-ad ohne Kontrollmethode → unverified', () => effectiveAdStatus({adStatus:AD.NOT_AD}, null) === AD.UNVERIFIED);
+  t('Titelhinweis setzt keinen Status', () => adHint('Film (Audiodeskription)') && effectiveAdStatus({adStatus:AD.UNVERIFIED, title:'(Audiodeskription)'}, null) === AD.UNVERIFIED);
+  const mf = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Deutsch, Standard",LANGUAGE="de",DEFAULT=YES,CHANNELS="2"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Deutsch AD",LANGUAGE="de",DEFAULT=NO,CHARACTERISTICS="public.accessibility.describes-video"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="x"';
+  const tr = normalizeAudioTracks(parseManifestAudioMedia(mf));
+  t('Manifest → 2 Audiotracks', () => tr.length === 2);
+  t('Manifest: Komma im Namen, AD-Hinweis nur Spur 2', () => tr[0].label === 'Deutsch, Standard' && !tr[0].isAudioDescription && tr[1].isAudioDescription);
+  t('Manifest: default/channels', () => tr[0].isDefault && tr[0].channels === 2 && !tr[1].isDefault);
+  t('Evidenz-Stufe Manifest-Hinweis', () => trackEvidence(tr[1], null) === 'manifest-hint' && trackEvidence(tr[0], null) === 'none');
+  t('Migration v0 → v1', () => {const m = migrate({favorites:['a']});return m.version === 1 && m.favorites[0] === 'a' && m.settings.speed === 1;});
+  t('Migration: ungültige Eingabe → Defaults', () => migrate('x').version === 1);
+  t('Export ohne URLs/manuelle Einträge', () => {const e = exportState({favorites:['manual-x', 'a'], lib:{'manual-x':{title:'t'}}, verifications:{a:{note:'https://geheim.example/x'}}});return JSON.stringify(e).indexOf('http') < 0 && e.favorites.length === 1 && !('manual-x' in e.lib);});
+  t('CORS-Ausgabe anonymisiert', () => {const r = makeProbeRecord('master-manifest', {browserResult:'blocked-or-unknown'});return r.url === 'https://example.invalid/<redacted>' && r.cause === 'unknown' && r.resourceType === 'master-manifest';});
+  return T;
+}
+if(typeof module !== 'undefined' && module.exports){module.exports = {AD, effectiveAdStatus, trackEvidence, parseManifestAudioMedia, normalizeAudioTracks, migrate, exportState, makeProbeRecord, mvwToItem, runSelfTests, classifyError};}
+else if(typeof document !== 'undefined'){document.addEventListener('DOMContentLoaded', init);}
+</script>
+</body>
+</html>

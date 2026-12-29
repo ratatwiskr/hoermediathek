@@ -1,0 +1,56 @@
+{
+  "_fixtureNote": "Trimmed from https://www.kika.de/ackley/v1/channels/videos-mit-hoerfassung-102?platform=kikade on 2026-12-29. Two AD teasers and their relevant videoDetails fields are kept. No tokens.",
+  "title": "Alle Videos mit Hörfassung",
+  "urlPath": "/audiodeskription",
+  "plusContent": [
+    {
+      "title": "Filme und Märchen",
+      "teasers": [
+        {
+          "id": "peterchens-mondfahrt-als-hoerfilm-100",
+          "urlPath": "/filme/videos/audiodeskription",
+          "title": "Peterchens Mondfahrt (AD)",
+          "broadcastSeriesTitle": "Filme",
+          "teaserText": "Peter und seine kleine Schwester Anna wohnen in einem neuen Haus. Dort taucht ein sprechender Maikäfer bei ihnen auf und bittet sie, mit ihm in dieser Nacht auf den Mond zu reisen.",
+          "videoDetails": {
+            "description": "Peter und seine kleine Schwester Anna wohnen in einem neuen Haus. Dort taucht ein sprechender Maikäfer bei ihnen auf und bittet sie, mit ihm in dieser Nacht auf den Mond zu reisen. Der Mondmann hat ihm seine Frau und ein Bein gestohlen. Nun sucht er mutige Kinder, um dieses Unglück rückgängig zu machen. Anna glaubt dem Maikäfer sofort, und der große Bruder muss daher auch mit. So landen die drei in einem fantastischen Mond-Abenteuer.",
+            "episodeNumber": null,
+            "fsk": 0,
+            "ageRating": 0,
+            "duration": "01:17:18",
+            "durationInSeconds": 4638,
+            "hasAssets": true,
+            "hasSubtitle": true,
+            "hasOriginalVideo": true,
+            "hasDgsVideo": false,
+            "hasAdVideo": true,
+            "videoType": "adContent",
+            "transmissionType": "geo"
+          }
+        },
+        {
+          "id": "sechse-kommen-durch-die-ganze-welt-hoerfassung-104",
+          "urlPath": "/sonntagsmaerchen/videos/audiodeskription",
+          "title": "Sechse kommen durch die ganze Welt (AD)",
+          "broadcastSeriesTitle": "Sonntagsmärchen",
+          "teaserText": "Märchenfilm Deutschland 2014 +++ „Sechse kommen durch die ganze Welt“ erzählt von sechs Außenseitern, die zu einem unschlagbaren Team zusammenwachsen, von Freundschaft, Mut und von der Kraft der Liebe. Es ist die Geschichte der Prinzessin Ella und des Hofmusikers Jasper - zweien, die sich lieben und die ganze Welt gemeinsam entdecken möchten. Aber Ellas Vater, König Wilbur, ein exzentrischer Herrscher und leidenschaftlicher Spieler, ist mit der Wahl seiner Tochter nicht einverstanden. Als Jasper trotzdem den Mut aufbringt, um Ellas Hand anzuhalten, verschwindet er plötzlich auf geheimnisvolle Art und Weise. Der König beteuert seiner Tochter, nichts mit Jaspers Verschwinden zu tun zu haben. Ella ist misstrauisch, sie ahnt nicht, dass Jasper mit „Hexe“ Flora und Lukas „dem Starken“ im königlichen Verlies festgehalten wird. Zusammen gelingt ihnen die Flucht. Sie treffen auf Lisa „die Eisige“, Markus „den Schnell-Läufer“ und Benjamin, „den Scharfschützen“. Schnell werden die Sechse zu einer verschworenen Gemeinschaft. Sie wollen sich gegen den despotischen König Wilbur zur Wehr setzen und schmieden einen Plan. Verkleidet verschafft sich Jasper Zutritt ins Schloss. Mit einer List fordert er den König zu einer Wette heraus: Wer den schnellsten Läufer hat, gewinnt. Der Einsatz ist riskant. Gewinnt Jasper, darf er Ella heiraten, wenn nicht, muss er sein Leben und das Leben seines Läufers dem König schenken. Die Freunde stehen vor einer großen Herausforderung ... \n\nErstsendung: 25.12.2014/Das Erste\n\nBesetzung & Stab\n\nKönig Wilbur: Sebastian Bezzel\nElla: Laura Maria Heid\nJasper: Rafael Gareisen\nFlora: Alissa Wilms\nLukas: Anton Rubtsov\nMarkus: Maximilian Gehrlinger\nLisa: Nicole Mercedes Müller\nBenjamin: Emil Reinke\nKanzler: Tonio Arango\n\nMusikalische Leitung: Andreas Lonardoni Michael Klaukien\nKamera: Marcus Stotz\nBuch: David Ungureit\nRegie: Uwe Janson",
+          "videoDetails": {
+            "description": "Prinzessin Ella und der Hofmusiker Jasper lieben sich und möchten heiraten. Aber Ellas Vater, König Wilbur, ein exzentrischer Herrscher und leidenschaftlicher Spieler, ist mit der Wahl seiner Tochter nicht einverstanden. Er steckt Jasper kurzerhand in den Kerker. Doch er kann entkommen und lernt fünf Freunde kennen. Alle Sechs gehen zum königlichen Schloss und Jasper fordert den König heraus.",
+            "episodeNumber": null,
+            "fsk": null,
+            "ageRating": null,
+            "duration": "00:58:57",
+            "durationInSeconds": 3537,
+            "hasAssets": true,
+            "hasSubtitle": true,
+            "hasOriginalVideo": true,
+            "hasDgsVideo": false,
+            "hasAdVideo": true,
+            "videoType": "adContent",
+            "transmissionType": "online"
+          }
+        }
+      ]
+    }
+  ]
+}

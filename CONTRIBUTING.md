@@ -3,27 +3,68 @@
 ## Workflow
 
 - Work in small, independently reviewable changes.
-- Start with a spec or issue before implementation.
-- Keep external-media integration isolated in adapters.
-- Add fixtures for every new external response format or HLS manifest pattern.
-- Update documentation when behavior or architecture changes.
+- Read the relevant spec in `specs/` first. Update the spec/acceptance criteria for behavior changes.
+- Create or update an ADR in `docs/decisions/` before changing architecture, data contracts, external integrations, or playback strategy.
+- Keep external-media integration isolated in adapters; do not call broadcaster APIs from UI components.
+- Add or update fixtures for new external response shapes or HLS manifest patterns, and update JSON schemas.
+- Respect AD evidence rules in Spec 004: title text, language alone and URL markers are never AD evidence. Mark evidence explicitly and never present standard audio as audio description.
+- Never commit secrets, tokens, cookies, personal absolute paths, stream URLs with credentials, or broadcaster media files.
+- Update `README.md`, `docs/architecture.md`, research notes and the manual checklist when behavior changes.
+
+## Local checks
+
+```bash
+npm install
+npm run browsers   # Playwright Firefox into .playwright-browsers/
+npm run verify     # typecheck, unit tests, fixtures, secret scan, build, browser tests
+```
+
+`npm run verify` is the offline gate and must pass before a change is complete. It needs `ffmpeg` for synthetic HLS test media. Browser tests use Playwright Firefox; screenshots and reports in `artifacts/` are gitignored.
+
+Optional real-network drift check:
+
+```bash
+npm run test:live
+```
+
+This is opt-in, not in default CI. It writes a redacted report to `artifacts/live-smoke-report.json`; inspect the report and never commit it. Failures due to network, geo-blocking or external endpoint changes must fail clearly.
+
+## Deployment
+
+- The "CI and GitHub Pages" workflow (`.github/workflows/ci.yml`) deploys `dist/` to GitHub Pages after `verify` passes on `main`. A manual workflow run also deploys from `main`.
+- One-time repository setup: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+- Only `dist/` is uploaded. Do not add credentials, tokens or server-side code. Any proxy would need a new ADR and is not part of this app.
+- Before a release, check search and playback once from the deployed Pages URL with real content; the opt-in live smoke runs from localhost.
 
 ## Legal and ethical boundaries
 
 This project streams or links to publicly available content. It must not:
 
 - Host, redistribute, or permanently cache broadcaster media files.
-- Bypass access restrictions, authentication, DRM, or regional controls.
+- Bypass access restrictions, authentication, DRM, tokens, or regional controls.
 - Misrepresent standard audio as audio description.
 - Encourage unauthorized downloading or redistribution.
 
-## Mobile testing
+## Test harness notes
 
-Before merging player or UI changes, verify on at least one Android phone:
+- `tests/e2e/` mocks MediathekViewWeb, ZDF Futura and KiKA responses through Playwright routes using `fixtures/`.
+- `scripts/e2e-server.mjs` generates synthetic HLS with `ffmpeg` and serves it under `/__hls/` on the local Vite server.
+- Tests use hls.js in real Firefox, inspect requested audio-playlist paths, and check mobile layout at 360×800 and 412×915.
+- `window.__HM_TEST__` is available only in development for timeout and sleep-timer hooks; production builds exclude it.
 
-- Portrait and landscape layouts.
-- Touch targets are sufficiently large.
-- Playback continues with the screen locked, where permitted by the browser/OS.
-- Lock-screen and notification controls work.
-- Bluetooth headset controls work.
-- Playback position is restored after app restart.
+## Manual release checklist (Android phone)
+
+`npm run verify` cannot check OS-level behavior. Before a release or after player/UI changes, check on at least one Android phone with real network and real broadcaster content:
+
+- [ ] Open the app in the phone browser; search and paste-link flows work one-handed.
+- [ ] Play a real AD stream: the selected track matches the evidence label shown, and audio is audible.
+- [ ] Playback continues when the screen is locked, where the browser/OS permits it.
+- [ ] Lock-screen and notification shade controls show title/metadata and play/pause/skip work.
+- [ ] Bluetooth/headset play, pause and skip controls work.
+- [ ] Background playback continues after switching apps, where permitted.
+- [ ] Sleep timer fades audio and stops playback; end-of-episode stops at the end.
+- [ ] Resume restores the position after reloading or reopening the app.
+- [ ] Portrait and landscape layouts have no horizontal overflow; controls remain reachable.
+- [ ] Standard-only or unverified streams never show an AD track label.
+
+Record the device, browser version, item tested and any failures in the pull request.
