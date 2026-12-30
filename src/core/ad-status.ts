@@ -26,20 +26,20 @@ export const AD_EVIDENCE = Object.freeze({
 } satisfies Record<string, AdEvidence>);
 
 export const AD_EVIDENCE_TEXT: Readonly<Record<AdEvidence, string>> = Object.freeze({
-  'source-ad-entry': 'broadcaster AD entry',
-  'source-ad-class': 'ZDF stream class "ad"',
-  'manifest-characteristic': 'HLS manifest accessibility characteristic',
-  'manifest-label': 'HLS manifest audio label',
-  'user-listening-test': 'your listening confirmation',
-  none: 'no AD evidence',
+  'source-ad-entry': 'AD-Eintrag des Senders',
+  'source-ad-class': 'ZDF-Stream-Klasse „ad“',
+  'manifest-characteristic': 'HLS-Merkmal für Barrierefreiheit',
+  'manifest-label': 'HLS-Tonname',
+  'user-listening-test': 'deine Hörbestätigung',
+  none: 'keine AD-Quelle',
 });
 
 export const AD_STATUS_TEXT: Readonly<Record<AdStatus, string>> = Object.freeze({
-  'separate-hoerfilm': 'AD entry (broadcaster metadata)',
-  'separate-ad-track': 'AD track (broadcaster metadata)',
-  'mixed-ad-track': 'AD mixed in audio (broadcaster metadata)',
-  unverified: 'AD not checked',
-  'not-ad': 'No AD (explicit control)',
+  'separate-hoerfilm': 'AD-Fassung (Senderangabe)',
+  'separate-ad-track': 'AD-Track (Senderangabe)',
+  'mixed-ad-track': 'AD im Ton gemischt (Senderangabe)',
+  unverified: 'AD nicht geprüft',
+  'not-ad': 'Kein AD (ausdrücklich)',
 });
 
 const AD_TEXT_PATTERNS = [

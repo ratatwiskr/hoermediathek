@@ -47,24 +47,27 @@ This project streams or links to publicly available content. It must not:
 
 ## Test harness notes
 
-- `tests/e2e/` mocks MediathekViewWeb, ZDF Futura and KiKA responses through Playwright routes using `fixtures/`.
+- `tests/e2e/` mocks MediathekViewWeb, ZDF Futura and KiKA responses through Playwright routes using `fixtures/`. Because the minimal UI has no link input, tests resolve ZDF/KiKA search results against the local synthetic masters.
 - `scripts/e2e-server.mjs` generates synthetic HLS with `ffmpeg` and serves it under `/__hls/` on the local Vite server.
-- Tests use hls.js in real Firefox, inspect requested audio-playlist paths, and check mobile layout at 360×800 and 412×915.
-- `window.__HM_TEST__` is available only in development for timeout and sleep-timer hooks; production builds exclude it.
+- Tests use hls.js in real Firefox, inspect requested audio-playlist paths, check tap-to-play and blocked autoplay, background restore, plain-language contextual errors, and check the dark mobile layout at 360×800 and 412×915 (18 px body text, 48 px touch targets, axe and focus).
+- `window.__HM_TEST__` is available only in development for timeout, sleep-timer, search-state and direct-URL hooks; production builds exclude it.
 
 ## Manual release checklist (Android phone)
 
 `npm run verify` cannot check OS-level behavior. Before a release or after player/UI changes, check on at least one Android phone with real network and real broadcaster content:
 
-- [ ] Open the app in the phone browser; search and paste-link flows work one-handed.
-- [ ] Play a real AD stream: the selected track matches the evidence label shown, and audio is audible.
+- [ ] Open the app in the phone browser: it opens on the dark search screen with one search field and one "Suchen" button, no images and no horizontal scroll.
+- [ ] Tap a search result: playback starts. If the browser blocks autoplay, a large play button is shown and focused; tapping it starts playback.
+- [ ] Reload while playing: the app stays on the search screen, shows no error, and the last title is restored in the background with its position.
+- [ ] Play a real AD stream: the one-line audio type matches the evidence shown, and audio is audible. Standard-only or unverified streams never show an AD label.
+- [ ] The player shows title, "‹ Suche", large play/pause, −30 s, +30 s, position bar, collapsed sleep timer and the audio-type line. "Show video", speed and the track list are absent.
 - [ ] Playback continues when the screen is locked, where the browser/OS permits it.
 - [ ] Lock-screen and notification shade controls show title/metadata and play/pause/skip work.
 - [ ] Bluetooth/headset play, pause and skip controls work.
 - [ ] Background playback continues after switching apps, where permitted.
 - [ ] Sleep timer fades audio and stops playback; end-of-episode stops at the end.
-- [ ] Resume restores the position after reloading or reopening the app.
-- [ ] Portrait and landscape layouts have no horizontal overflow; controls remain reachable.
+- [ ] Errors are plain German sentences near the tapped control, for example "Das geht gerade nicht. Bitte nochmal versuchen."
+- [ ] Portrait and landscape layouts have no horizontal overflow; controls remain reachable; body text is at least 18 px.
 - [ ] Standard-only or unverified streams never show an AD track label.
 
 Record the device, browser version, item tested and any failures in the pull request.
