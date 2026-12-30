@@ -1,0 +1,60 @@
+{
+  "_fixtureNote": "First page (30 items) for paging and duplicate-merge tests. Page 2 adds variants to rows 0 and 1 and one new row. Uses real title patterns collected on 2026-12-30 plus synthetic filler rows.",
+  "result": {
+    "results": [
+      {
+        "channel": "ZDF",
+        "topic": "SOKO München",
+        "title": "Hörfassung: Warmes Bier geht nicht",
+        "description": "SOKO München ermittelt.",
+        "timestamp": 1798571820,
+        "duration": 2595,
+        "url_website": "https://www.zdf.de/serien/soko-muenchen/warmes-bier-geht-nicht-108.html",
+        "url_video": "https://media.example/zdf/warmes-bier-1.mp4",
+        "filmlisteTimestamp": 1798600000,
+        "id": "page1-warmes-1"
+      },
+      {
+        "channel": "KiKA",
+        "topic": "Die Pfefferkörner",
+        "title": "226. Miese Nummer (Hörfassung)",
+        "description": "Kinderserie.",
+        "timestamp": 1798560000,
+        "duration": 1684,
+        "url_website": "https://www.kika.de/die-pfefferkoerner/videos/audiodeskription/miese-nummer-sachtzehn-e-hoerfassung-102",
+        "url_video": "https://media.example/kika/miese-nummer-1.mp4",
+        "filmlisteTimestamp": 1798599000,
+        "id": "page1-miese-1"
+      },
+      { "channel": "ZDF", "topic": "Reihe 2", "title": "Ergebnis 2", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-2/ergebnis-2-100", "url_video": "https://media.example/zdf/ergebnis-2.mp4", "filmlisteTimestamp": 1798598000, "id": "page1-filler-2" },
+      { "channel": "ZDF", "topic": "Reihe 3", "title": "Ergebnis 3", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-3/ergebnis-3-100", "url_video": "https://media.example/zdf/ergebnis-3.mp4", "filmlisteTimestamp": 1798597000, "id": "page1-filler-3" },
+      { "channel": "ZDF", "topic": "Reihe 4", "title": "Ergebnis 4", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-4/ergebnis-4-100", "url_video": "https://media.example/zdf/ergebnis-4.mp4", "filmlisteTimestamp": 1798596000, "id": "page1-filler-4" },
+      { "channel": "ZDF", "topic": "Reihe 5", "title": "Ergebnis 5", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-5/ergebnis-5-100", "url_video": "https://media.example/zdf/ergebnis-5.mp4", "filmlisteTimestamp": 1798595000, "id": "page1-filler-5" },
+      { "channel": "ZDF", "topic": "Reihe 6", "title": "Ergebnis 6", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-6/ergebnis-6-100", "url_video": "https://media.example/zdf/ergebnis-6.mp4", "filmlisteTimestamp": 1798594000, "id": "page1-filler-6" },
+      { "channel": "ZDF", "topic": "Reihe 7", "title": "Ergebnis 7", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-7/ergebnis-7-100", "url_video": "https://media.example/zdf/ergebnis-7.mp4", "filmlisteTimestamp": 1798593000, "id": "page1-filler-7" },
+      { "channel": "ZDF", "topic": "Reihe 8", "title": "Ergebnis 8", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-8/ergebnis-8-100", "url_video": "https://media.example/zdf/ergebnis-8.mp4", "filmlisteTimestamp": 1798592000, "id": "page1-filler-8" },
+      { "channel": "ZDF", "topic": "Reihe 9", "title": "Ergebnis 9", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-9/ergebnis-9-100", "url_video": "https://media.example/zdf/ergebnis-9.mp4", "filmlisteTimestamp": 1798591000, "id": "page1-filler-9" },
+      { "channel": "ZDF", "topic": "Reihe 10", "title": "Ergebnis 10", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-10/ergebnis-10-100", "url_video": "https://media.example/zdf/ergebnis-10.mp4", "filmlisteTimestamp": 1798590000, "id": "page1-filler-10" },
+      { "channel": "ZDF", "topic": "Reihe 11", "title": "Ergebnis 11", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-11/ergebnis-11-100", "url_video": "https://media.example/zdf/ergebnis-11.mp4", "filmlisteTimestamp": 1798589000, "id": "page1-filler-11" },
+      { "channel": "ZDF", "topic": "Reihe 12", "title": "Ergebnis 12", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-12/ergebnis-12-100", "url_video": "https://media.example/zdf/ergebnis-12.mp4", "filmlisteTimestamp": 1798588000, "id": "page1-filler-12" },
+      { "channel": "ZDF", "topic": "Reihe 13", "title": "Ergebnis 13", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-13/ergebnis-13-100", "url_video": "https://media.example/zdf/ergebnis-13.mp4", "filmlisteTimestamp": 1798587000, "id": "page1-filler-13" },
+      { "channel": "ZDF", "topic": "Reihe 14", "title": "Ergebnis 14", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-14/ergebnis-14-100", "url_video": "https://media.example/zdf/ergebnis-14.mp4", "filmlisteTimestamp": 1798586000, "id": "page1-filler-14" },
+      { "channel": "ZDF", "topic": "Reihe 15", "title": "Ergebnis 15", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-15/ergebnis-15-100", "url_video": "https://media.example/zdf/ergebnis-15.mp4", "filmlisteTimestamp": 1798585000, "id": "page1-filler-15" },
+      { "channel": "ZDF", "topic": "Reihe 16", "title": "Ergebnis 16", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-16/ergebnis-16-100", "url_video": "https://media.example/zdf/ergebnis-16.mp4", "filmlisteTimestamp": 1798584000, "id": "page1-filler-16" },
+      { "channel": "ZDF", "topic": "Reihe 17", "title": "Ergebnis 17", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-17/ergebnis-17-100", "url_video": "https://media.example/zdf/ergebnis-17.mp4", "filmlisteTimestamp": 1798583000, "id": "page1-filler-17" },
+      { "channel": "ZDF", "topic": "Reihe 18", "title": "Ergebnis 18", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-18/ergebnis-18-100", "url_video": "https://media.example/zdf/ergebnis-18.mp4", "filmlisteTimestamp": 1798582000, "id": "page1-filler-18" },
+      { "channel": "ZDF", "topic": "Reihe 19", "title": "Ergebnis 19", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-19/ergebnis-19-100", "url_video": "https://media.example/zdf/ergebnis-19.mp4", "filmlisteTimestamp": 1798581000, "id": "page1-filler-19" },
+      { "channel": "ZDF", "topic": "Reihe 20", "title": "Ergebnis 20", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-20/ergebnis-20-100", "url_video": "https://media.example/zdf/ergebnis-20.mp4", "filmlisteTimestamp": 1798580000, "id": "page1-filler-20" },
+      { "channel": "ZDF", "topic": "Reihe 21", "title": "Ergebnis 21", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-21/ergebnis-21-100", "url_video": "https://media.example/zdf/ergebnis-21.mp4", "filmlisteTimestamp": 1798579000, "id": "page1-filler-21" },
+      { "channel": "ZDF", "topic": "Reihe 22", "title": "Ergebnis 22", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-22/ergebnis-22-100", "url_video": "https://media.example/zdf/ergebnis-22.mp4", "filmlisteTimestamp": 1798578000, "id": "page1-filler-22" },
+      { "channel": "ZDF", "topic": "Reihe 23", "title": "Ergebnis 23", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-23/ergebnis-23-100", "url_video": "https://media.example/zdf/ergebnis-23.mp4", "filmlisteTimestamp": 1798577000, "id": "page1-filler-23" },
+      { "channel": "ZDF", "topic": "Reihe 24", "title": "Ergebnis 24", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-24/ergebnis-24-100", "url_video": "https://media.example/zdf/ergebnis-24.mp4", "filmlisteTimestamp": 1798576000, "id": "page1-filler-24" },
+      { "channel": "ZDF", "topic": "Reihe 25", "title": "Ergebnis 25", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-25/ergebnis-25-100", "url_video": "https://media.example/zdf/ergebnis-25.mp4", "filmlisteTimestamp": 1798575000, "id": "page1-filler-25" },
+      { "channel": "ZDF", "topic": "Reihe 26", "title": "Ergebnis 26", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-26/ergebnis-26-100", "url_video": "https://media.example/zdf/ergebnis-26.mp4", "filmlisteTimestamp": 1798574000, "id": "page1-filler-26" },
+      { "channel": "ZDF", "topic": "Reihe 27", "title": "Ergebnis 27", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-27/ergebnis-27-100", "url_video": "https://media.example/zdf/ergebnis-27.mp4", "filmlisteTimestamp": 1798573000, "id": "page1-filler-27" },
+      { "channel": "ZDF", "topic": "Reihe 28", "title": "Ergebnis 28", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-28/ergebnis-28-100", "url_video": "https://media.example/zdf/ergebnis-28.mp4", "filmlisteTimestamp": 1798572000, "id": "page1-filler-28" },
+      { "channel": "ZDF", "topic": "Reihe 29", "title": "Ergebnis 29", "duration": 300, "url_website": "https://www.zdf.de/video/reihe-29/ergebnis-29-100", "url_video": "https://media.example/zdf/ergebnis-29.mp4", "filmlisteTimestamp": 1798571000, "id": "page1-filler-29" }
+    ]
+  },
+  "err": null
+}

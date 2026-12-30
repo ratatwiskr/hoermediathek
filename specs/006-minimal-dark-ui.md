@@ -28,12 +28,14 @@ Deliver a calm, dark, text-only search and player for parents and grandparents, 
 
 ## Behavior notes
 
-- AD evidence rules stay unchanged (Spec 004). The audio-type line shows the evidence source, for example `AD-Track: Audiodeskription (Quelle: ZDF-Stream-Klasse „ad“)`, `Normalton – kein AD-Track in diesem Stream`, or `AD nicht bestätigt – dieser Stream hat keine Trackliste`.
+- AD evidence rules stay unchanged (Spec 004). Session 4 (Spec 007) simplifies the audio-type line to `Audiodeskription`, `Normalton` or `Audiodeskription nicht bestätigt`; the evidence value stays in app state and the label tooltip.
 - Stream URLs are never written to storage. Restore re-queries MediathekViewWeb by stored title to recover a fallback URL.
 - Failed restore attempts do not delete the saved last title.
 - Search always queries ZDF and KiKA with the existing three AD terms when the field is empty.
 
 ## Implementation status (2026-12-30)
+
+- Session 3/4/5 additions are tracked in Spec 007 and ADR 0006. The audio-type line from session 2 was simplified in session 4.
 
 - Implemented in `index.html`, `src/styles.css`, `src/main.ts`, `src/app/adapters.ts`, `src/app/playback.ts` and `src/app/errors.ts`.
 - Unit tests: `tests/unit/restore.test.ts` and `tests/unit/errors.test.ts`; existing adapter/core tests stay unchanged and green.

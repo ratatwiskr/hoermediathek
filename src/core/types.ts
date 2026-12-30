@@ -40,6 +40,8 @@ export interface MediaItem {
   ageRating?: string;
   publicUrl: string;
   streamUrl?: string;
+  /** Publication or film-list timestamp in seconds, used to order duplicate variants. */
+  publishedAt?: number;
   adStatus: AdStatus;
   audioTracks?: AudioTrack[];
   lastVerifiedAt?: string;

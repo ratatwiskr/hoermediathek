@@ -212,9 +212,58 @@ export async function seedStorage(page: Page, state: unknown): Promise<void> {
   );
 }
 
-export async function search(page: Page, term = ''): Promise<void> {
+export const DEFAULT_SEARCH_TERM = 'Hörfassung';
+
+export async function search(page: Page, term = DEFAULT_SEARCH_TERM): Promise<void> {
   if (term) await page.locator('#search-input').fill(term);
   await page.locator('#search-button').click();
+}
+
+export async function mockMvwByOffset(
+  page: Page,
+  handler: (
+    body: {
+      offset?: number;
+      size?: number;
+      queries?: Array<{ fields: string[]; query: string }>;
+    },
+    requestIndex: number,
+  ) => { body: unknown; status?: number; delayMs?: number },
+): Promise<{ requests: Array<{ offset: number; size: number }> }> {
+  const requests: Array<{ offset: number; size: number }> = [];
+  await page.route(isMvwRequest, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: CORS_HEADERS });
+      return;
+    }
+    let parsed: {
+      offset?: number;
+      size?: number;
+      queries?: Array<{ fields: string[]; query: string }>;
+    } = {};
+    try {
+      parsed = JSON.parse(request.postData() ?? '{}');
+    } catch {
+      // Keep defaults for malformed request bodies.
+    }
+    const offset = Number(parsed.offset) || 0;
+    const size = Number(parsed.size) || 30;
+    requests.push({ offset, size });
+    const answer = handler({ ...parsed, offset, size }, requests.length - 1);
+    await fulfillWithDelay(
+      async () => {
+        await route.fulfill({
+          status: answer.status ?? 200,
+          headers: { ...CORS_HEADERS, 'content-type': 'application/json; charset=utf-8' },
+          body:
+            typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body),
+        });
+      },
+      answer.delayMs ?? 0,
+    );
+  });
+  return { requests };
 }
 
 export async function openZdfMaster(

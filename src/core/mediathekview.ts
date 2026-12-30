@@ -44,6 +44,9 @@ export interface MvwRawItem {
   url_video?: string;
   url_video_low?: string;
   url_video_hd?: string;
+  episode?: string;
+  timestamp?: number;
+  filmlisteTimestamp?: number;
 }
 
 export type MvwPlaybackPlan =
@@ -97,15 +100,23 @@ export function parseMvwItem(raw: MvwRawItem = {}): MediaItem {
   const title = raw.title ?? '';
   const publicUrl = raw.url_website ?? '';
 
+  const publishedAt = Number.isFinite(raw.filmlisteTimestamp)
+    ? raw.filmlisteTimestamp
+    : Number.isFinite(raw.timestamp)
+      ? raw.timestamp
+      : undefined;
+
   return {
     id: raw.id ?? '',
     source: mapMvwSource(raw.channel),
     title,
     series: raw.topic || undefined,
+    episode: typeof raw.episode === 'string' && raw.episode.trim() ? raw.episode.trim() : undefined,
     description: raw.description || undefined,
     durationSeconds: Number.isFinite(raw.duration) ? raw.duration : undefined,
     publicUrl,
     streamUrl: raw.url_video || raw.url_video_low || raw.url_video_hd || undefined,
+    publishedAt,
     adStatus: AD_STATUS.UNVERIFIED,
     audioTracks: [],
   };

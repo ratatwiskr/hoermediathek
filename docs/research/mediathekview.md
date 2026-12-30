@@ -47,6 +47,19 @@
   - Other hosts (for example `www.zdfheute.de`) -> progressive MP4 fallback only.
 - Fixture: `fixtures/mediathekview/query-ad-and-standard-2026-12-29.json` (two AD items and one standard item).
 
+### AD title patterns observed live (2026-12-30)
+
+Queries for `Hörfassung`, `Audiodeskription` and `Hörfilm` against ZDF and KiKA returned 63 unique items. Observed AD title patterns:
+
+- Prefix: `Hörfassung: Die goldene Gans`, `Hörfassung: Fahrrad`.
+- Suffix: `Patient (Hörfassung)`, `114. Ein Köder für die Schlange (Hörfassung)`.
+- Combined prefix and suffix: `Hörfassung: Warmes Bier geht nicht (Audiodeskription)`.
+- Season/episode tag plus suffix: `Die Last der Lügen - Nach den Romanen von Caroline Graham (S23/E02) (Audiodeskription)`, `Ein Zipfel vom Glück (S09/E21) (Audiodeskription)`.
+- Extra accessibility tag after the AD marker: `Nordamerikas versteckte Paradiese (S2022/E01) (Audiodeskription) (Gebärdensprache)`.
+- Leading episode number: `226. Miese Nummer (Hörfassung)`, `17. Albtraum im Museum (Hörfassung)`.
+
+The first patterns are stored in `fixtures/mediathekview/query-title-patterns-2026-12-30.json`. The merge normalizer removes prefix and parenthesized `Hörfassung`/`Audiodeskription`/`Hörfilm` markers (ASCII `oe` variants too), and episode extraction understands `(Sxx/Eyy)`, leading `N.` and `Folge N`.
+
 ### AD detection limits
 
 - AD entries often have clear title markers (`(Hörfassung)`, `Hörfassung:`, `(Audiodeskription)`) or URL/file markers (`/audiodeskription/`, `audio_description`, `_ad_rhf`).

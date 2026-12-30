@@ -24,6 +24,11 @@
 
       <p id="search-message" class="message" role="status" aria-live="polite" hidden></p>
       <ul id="search-results" class="result-list" aria-label="Suchergebnisse"></ul>
+      <div id="search-footer" class="search-footer" hidden>
+        <button type="button" id="load-more" class="load-more" hidden>Mehr laden</button>
+        <p id="search-more-status" class="message" role="status" aria-live="polite" hidden></p>
+      </div>
+      <div id="search-sentinel" class="search-sentinel" aria-hidden="true"></div>
     </section>
 
     <section id="view-player" aria-label="Player" hidden>
@@ -31,6 +36,9 @@
         <button type="button" id="back-to-search" class="back-button">‹ Suche</button>
         <h2 id="player-title" tabindex="-1">…</h2>
         <p id="audio-type" class="audio-type" role="status" aria-live="polite"></p>
+        <button type="button" id="share-button" class="share-button" hidden>Senden</button>
+        <p id="share-status" class="message" role="status" aria-live="polite" hidden></p>
+        <button type="button" id="shared-start" class="primary shared-start" hidden></button>
 
         <video id="media" class="media" playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
 
@@ -65,6 +73,11 @@
 
         <p id="player-progress-status" class="visually-hidden" role="status" aria-live="polite"></p>
       </div>
+    </section>
+
+    <section id="view-link-error" aria-label="Link" hidden>
+      <p id="link-error-message" class="message error" role="alert">Dieser Link geht nicht mehr.</p>
+      <button type="button" id="link-error-search" class="primary">Zur Suche</button>
     </section>
   </main>
 

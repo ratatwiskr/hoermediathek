@@ -38,9 +38,7 @@ test.describe('playback and AD selection', () => {
     await zdfRow.click();
     await expect(page.locator('#view-player')).toBeVisible();
     await expect(page.locator('#player-title')).toHaveText('Die Last der Lügen');
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD-Track: Audiodeskription (Quelle: ZDF-Stream-Klasse „ad“)',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription');
 
     const state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
     expect(state?.selection?.status).toBe('ad-selected');
@@ -103,9 +101,7 @@ test.describe('playback and AD selection', () => {
     await search(page);
     await page.getByRole('button', { name: /Peterchens Mondfahrt \(AD\)/ }).click();
     await expect(page.locator('#player-title')).toHaveText('Peterchens Mondfahrt (AD)');
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD-Track: Audiodeskription (Quelle: AD-Eintrag des Senders)',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription');
     const state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
     expect(state?.planKind).toBe('hls');
     expect(state?.selection?.adEvidence).toBe('source-ad-entry');
@@ -120,9 +116,7 @@ test.describe('playback and AD selection', () => {
     const requests = collectHlsRequests(page);
     await openZdfMaster(page, 'master-standard.m3u8', { adClass: false });
 
-    await expect(page.locator('#audio-type')).toHaveText(
-      'Normalton – kein AD-Track in diesem Stream',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription nicht bestätigt');
     await expect(page.locator('#audio-type')).toHaveAttribute('data-status', 'standard-fallback');
 
     const state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
@@ -144,9 +138,7 @@ test.describe('playback and AD selection', () => {
     const requests = collectHlsRequests(page);
     await openZdfMaster(page, 'master-characteristics.m3u8', { adClass: false });
 
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD-Track: Deutsch (Quelle: HLS-Merkmal für Barrierefreiheit)',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription');
     await expect(page.locator('#track-list, #tracks-card')).toHaveCount(0);
     const state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
     expect(state?.selection?.status).toBe('ad-selected');
@@ -161,9 +153,7 @@ test.describe('playback and AD selection', () => {
     await installMediaSessionSpy(page);
     await openZdfMaster(page, 'master-ad.m3u8');
     await expect(page.locator('#player-title')).toHaveText('Die Last der Lügen');
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD-Track: Audiodeskription (Quelle: ZDF-Stream-Klasse „ad“)',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription');
     await expect(page.locator('#show-video, #rate-label, #slower, #faster, #tracks-card')).toHaveCount(0);
 
     const actions = await page.evaluate(
@@ -236,9 +226,7 @@ test.describe('playback and AD selection', () => {
     await search(page);
     await page.getByRole('button', { name: /Die Last der Lügen/ }).click();
     await expect(page.locator('#player-title')).toHaveText('Die Last der Lügen');
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD-Track: Audiodeskription (Quelle: ZDF-Stream-Klasse „ad“)',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription');
 
     await expect.poll(() => videoTime(page), { timeout: 15_000 }).toBeGreaterThan(5.5);
     await page.locator('#play-toggle').click();

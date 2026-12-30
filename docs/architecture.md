@@ -8,7 +8,8 @@ UI (mobile-first, dark, text-only)
   └── src/main.ts (search view, result rows, player view, controls, contextual messages)
 
 Application services (src/app/)
-  ├── adapters.ts       MVW search, ZDF/KiKA/direct HLS resolution, fallbacks
+  ├── adapters.ts       paged MVW search, ZDF/KiKA/direct HLS resolution, fallbacks
+  ├── audio-choice.ts   AD-hinted variant order and adapter fallback on tap
   ├── playback.ts       hls.js wrapper, audio-track selection, errors
   ├── storage.ts        local positions, speed, last public page metadata
   ├── sleep-timer.ts    timer, fade-out, end-of-episode stop
@@ -21,6 +22,8 @@ Domain core (src/core/, browser-safe TypeScript with no runtime dependencies)
   ├── zdf.ts               Futura document ID and formitaeten parsing
   ├── kika.ts              channel, assets and playback resolution
   ├── hls-playlist.ts      HLS attributes, audio rendition parsing, AD selection
+  ├── merge.ts             duplicate merge key/rules, variant order, audio label
+  ├── share-link.ts        share hash build/parse and page URL validation
   └── player.ts            attaches AD selection to an hls.js-like player
 
 External systems
@@ -34,9 +37,9 @@ The UI calls application services and never calls a broadcaster API directly. `s
 
 ## Scope
 
-Implemented: minimal dark text UI with one search field and one "Suchen" button, result rows as full-width buttons (title, series, length), tap-to-play with a large play button when autoplay is blocked, hidden-video HLS playback with auto AD selection, play/pause, ±30 s, position seek, collapsed sleep timer, background restore with resume on the search screen, contextual plain-language messages and Media Session handlers. ZDF and KiKA are always searched; source checkboxes, link input, explanation cards, "Show video", speed and the manual track list are not part of the screen. Automatic track selection stays in the core and is covered by unit tests; manual track switching remains in the core API.
+Implemented: minimal dark text UI with one search field and one "Suchen" button, paged search (30 items per page, scroll loading plus "Mehr laden" fallback, page failure retry, end state, empty field no-op), duplicate merging across loaded pages, AD-hinted variant choice with adapter fallback, result rows as full-width buttons (title, series, length), tap-to-play with a large play button when autoplay is blocked, hidden-video HLS playback with auto AD selection, play/pause, ±30 s, position seek, collapsed sleep timer, background restore with resume on the search screen, contextual plain-language messages, Media Session handlers and share links with "Senden"/"Link kopieren" and broken-link recovery. ZDF and KiKA are always searched; source checkboxes, link input, explanation cards, "Show video", speed and the manual track list are not part of the screen. Automatic track selection stays in the core and is covered by unit tests; manual track switching remains in the core API.
 
-Deferred: favorites, Hörreihen, playlists, curated catalog views, child mode, export/import, PWA install, share links and any backend proxy. The layering leaves room for these without adding direct API calls to the UI.
+Deferred: favorites, Hörreihen, playlists, curated catalog views, child mode, export/import, PWA install and any backend proxy. The layering leaves room for these without adding direct API calls to the UI.
 
 ## AD evidence model
 
@@ -56,19 +59,20 @@ See `docs/research/zdf.md`, `docs/research/kika.md`, `docs/research/mediathekvie
 
 ## Playback flow
 
-1. Search MediathekViewWeb with ZDF and KiKA always selected. MVW results stay `unverified` as items. The result row shows title, series and length without hint chips.
-2. Tapping a result resolves a playback plan through `src/app/adapters.ts`: ZDF Futura, KiKA assets, or MVW progressive fallback. ZDF/KiKA failures fall back only when an MVW stream URL exists. Plain-language errors appear in the tapped row.
+1. Search MediathekViewWeb with ZDF and KiKA always selected, 30 items per page with `offset`, newest first. `hasMore` is based on the raw page size before source filtering. MVW results stay `unverified` as items. Loaded rows are grouped by `src/core/merge.ts` (series + normalized title, length within 60 s, matching episode when present); later pages add variants without moving existing rows. The result row shows title, series and length without hint chips.
+2. Tapping a result orders its variants (AD hint first, then others, newest first) and resolves them through `src/app/audio-choice.ts` and `src/app/adapters.ts`: ZDF Futura, KiKA assets, or MVW progressive fallback. A hint is not evidence; a proven AD track wins, otherwise the first playable variant plays normal audio, and a failed variant tries the next one. ZDF/KiKA failures fall back only when an MVW stream URL exists. Plain-language errors appear in the tapped row.
 3. Fetch and parse the HLS master with `src/core/hls-playlist.ts`; merge source `adStatus`/`adEvidence` with manifest evidence.
-4. Load HLS in `src/app/playback.ts` with hls.js. On manifest parse, auto-select the AD rendition when evidence exists and emit readiness. The player then starts playback automatically; if the browser blocks it, the player shows a plain message and focuses the large play/pause button. The screen shows one line for the audio type with its evidence source.
+4. Load HLS in `src/app/playback.ts` with hls.js. On manifest parse, auto-select the AD rendition when evidence exists and emit readiness. The player then starts playback automatically; if the browser blocks it, the player shows a plain message and focuses the large play/pause button. The screen shows one simple audio line: "Audiodeskription", "Normalton" or "Audiodeskription nicht bestätigt" (AD-titled item without source evidence).
 5. Persist resume positions, speed and the last public page metadata (`localStorage`; never stream URLs) and register Media Session metadata and handlers.
 6. At start, restore the last public page in the background without leaving the search screen. Restore looks the title up in MediathekViewWeb to recover a fallback stream URL, keeps a stored KiKA title when channel metadata is missing, and stays silent while keeping the saved title if restore fails.
+7. A share hash (`#play=<HTTPS zdf.de/kika.de page URL>&t=<seconds>&n=<title>`) takes precedence over restore: the app resolves the page URL, shows the title and "Ab m:ss abspielen", and starts playback on tap at the link position (which overrides any saved position). Invalid or expired links show one plain sentence and "Zur Suche". Share buttons use `navigator.share()` when available, otherwise clipboard copy, and are hidden when the item has no shareable page URL.
 
 ## Verification architecture
 
-- **Unit tests** (`tests/unit/`, Vitest): fixture-backed core parsing, AD classification/selection, adapter fallbacks/errors/timeouts, storage migration, sleep timer. Offline and deterministic.
+- **Unit tests** (`tests/unit/`, Vitest): fixture-backed core parsing, AD classification/selection, paging query/hasMore, duplicate merge and variant order, all four audio-choice steps, share hash build/parse and URL validation, adapter fallbacks/errors/timeouts, storage migration, sleep timer. Offline and deterministic.
 - **Fixture checks** (`scripts/validate-fixtures.mjs`): JSON Schema validation for ZDF, KiKA channel/assets and MVW fixtures plus structural checks for HLS masters. Fixtures live in `fixtures/`.
 - **Secret scan** (`scripts/scan-secrets.mjs`): rejects tokens, private URLs, credentials and personal absolute paths; ignores generated, fixture-HLS and artifact directories.
-- **Browser tests** (`tests/e2e/`, Playwright Firefox): local Vite server (`scripts/e2e-server.mjs`), synthetic HLS with distinct audio tracks generated by `ffmpeg`, mocked broadcaster responses from fixtures, real hls.js playback, tap-to-play and blocked autoplay, request inspection, Media Session spy, background restore, contextual errors, mobile dark layout, 18 px text, 48 px touch targets, axe-core accessibility and focus. Screenshots go to gitignored `artifacts/`.
+- **Browser tests** (`tests/e2e/`, Playwright Firefox): local Vite server (`scripts/e2e-server.mjs`), synthetic HLS with distinct audio tracks generated by `ffmpeg`, mocked broadcaster responses from fixtures, real hls.js playback, paging on scroll and "Mehr laden", page-failure retry, new-search cancellation, duplicate merge across pages, audio-variant AD choice, tap-to-play and blocked autoplay, request inspection, Media Session spy, background restore, share link in a second empty browser context, broken/expired links, contextual errors, mobile dark layout, 18 px text, 48 px touch targets, axe-core accessibility and focus. Screenshots go to gitignored `artifacts/`.
 - **Live smoke** (`npm run test:live`, opt-in): verifies real MVW search (all unverified), ZDF Futura resolution and AD master, KiKA assets resolution with an explicit AD rendition and real KiKA AD HLS playback (AD playlist requested, time advances at least two seconds). Writes a redacted `artifacts/live-smoke-report.json`; not part of default CI.
 
 ## Hosting

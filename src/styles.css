@@ -215,6 +215,32 @@ input[type="range"] {
   margin: 6px 0 0;
 }
 
+.search-footer {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.search-sentinel {
+  height: 1px;
+  width: 100%;
+}
+
+.load-more,
+.share-button,
+.shared-start {
+  width: 100%;
+}
+
+.share-button {
+  margin-bottom: 10px;
+}
+
+.shared-start {
+  margin-bottom: 14px;
+}
+
 .back-button {
   margin-bottom: 10px;
   background: var(--card);
