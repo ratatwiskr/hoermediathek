@@ -1,0 +1,80 @@
+{
+  "_fixtureNote": "Sampled from live MediathekViewWeb queries on 2026-12-30 for Hörfassung, Audiodeskription and Hörfilm. Demonstrates the real AD title patterns: prefix, suffix, combined prefix and suffix, episode tags, and extra accessibility tags. CDN stream URLs are redacted.",
+  "result": {
+    "results": [
+      {
+        "channel": "ZDF",
+        "topic": "SOKO München",
+        "title": "Hörfassung: Warmes Bier geht nicht (Audiodeskription)",
+        "description": "SOKO München ermittelt.",
+        "timestamp": 1798571820,
+        "duration": 2595,
+        "url_website": "https://www.zdf.de/serien/soko-muenchen/warmes-bier-geht-nicht-108.html",
+        "url_video": "https://media.example/zdf/warmes-bier-geht-nicht.mp4",
+        "filmlisteTimestamp": 1798600000,
+        "id": "pattern-combined-1"
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Inspector Barnaby",
+        "title": "Die Last der Lügen - Nach den Romanen von Caroline Graham (S23/E02) (Audiodeskription)",
+        "description": "Krimiserie.",
+        "timestamp": 1798500000,
+        "duration": 5342,
+        "url_website": "https://www.zdf.de/video/serien/inspector-barnaby-104/die-last-der-luegen-100",
+        "url_video": "https://media.example/zdf/die-last-der-luegen.mp4",
+        "filmlisteTimestamp": 1798500000,
+        "id": "pattern-episode-season-1"
+      },
+      {
+        "channel": "ZDF",
+        "topic": "SOKO Wismar",
+        "title": "Ein Zipfel vom Glück (S09/E21) (Audiodeskription)",
+        "description": "Krimiserie.",
+        "timestamp": 1798400000,
+        "duration": 2594,
+        "url_website": "https://www.zdf.de/video/serien/soko-wismar-104/ein-zipfel-vom-glueck-100",
+        "url_video": "https://media.example/zdf/ein-zipfel-vom-glueck.mp4",
+        "filmlisteTimestamp": 1798400000,
+        "id": "pattern-episode-season-2"
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Terra X - die Einzeldokus",
+        "title": "Nordamerikas versteckte Paradiese (S2022/E01) (Audiodeskription) (Gebärdensprache)",
+        "description": "Dokumentation.",
+        "timestamp": 1798300000,
+        "duration": 3508,
+        "url_website": "https://www.zdf.de/video/dokus/terra-x-112/nordamerikas-versteckte-paradiese-100",
+        "url_video": "https://media.example/zdf/nordamerikas-paradiese.mp4",
+        "filmlisteTimestamp": 1798300000,
+        "id": "pattern-multiple-tags-1"
+      },
+      {
+        "channel": "KiKA",
+        "topic": "Tiere bis unters Dach",
+        "title": "114. Ein Köder für die Schlange (Hörfassung)",
+        "description": "Kinderserie.",
+        "timestamp": 1798200000,
+        "duration": 1725,
+        "url_website": "https://www.kika.de/tiere-bis-unters-dach/videos/audiodeskription/ein-koeder-fuer-die-schlange-hoerfassung-100",
+        "url_video": "https://media.example/kika/ein-koeder-fuer-die-schlange.mp4",
+        "filmlisteTimestamp": 1798200000,
+        "id": "pattern-episode-leading-1"
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Märchenperlen",
+        "title": "Hörfassung: Die goldene Gans",
+        "description": "Märchen.",
+        "timestamp": 1534586400,
+        "duration": 5241,
+        "url_website": "https://www.zdf.de/kinder/maerchenperlen/hoerfassung-die-goldene-gans-102.html",
+        "url_video": "https://media.example/zdf/die-goldene-gans.mp4",
+        "filmlisteTimestamp": 1796937060,
+        "id": "pattern-prefix-1"
+      }
+    ]
+  },
+  "err": null
+}

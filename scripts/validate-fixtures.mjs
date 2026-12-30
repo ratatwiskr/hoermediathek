@@ -22,7 +22,12 @@ const checks = [
   },
   {
     schema: 'mvw-query.schema.json',
-    files: ['mediathekview/query-ad-and-standard-2026-12-29.json'],
+    files: [
+      'mediathekview/query-ad-and-standard-2026-12-29.json',
+      'mediathekview/query-title-patterns-2026-12-30.json',
+      'mediathekview/query-duplicates-page-1-2026-12-30.json',
+      'mediathekview/query-duplicates-page-2-2026-12-30.json',
+    ],
   },
 ];
 

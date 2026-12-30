@@ -260,6 +260,7 @@ async function main() {
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
 
     try {
+      await page.locator('#search-input').fill('Hörfassung');
       await page.locator('#search-button').click();
       await page.waitForFunction(
         () => {
@@ -333,7 +334,7 @@ async function main() {
         const adTrackSelected =
           state?.selection?.status === 'ad-selected' &&
           state?.selection?.adEvidence !== 'none' &&
-          audioTypeText.startsWith('AD-Track:');
+          audioTypeText === 'Audiodeskription';
         report.checks.playback.selectionLabel = audioTypeText || null;
         report.checks.playback.adEvidence = state?.selection?.adEvidence ?? null;
         report.checks.playback.adTrackSelected = adTrackSelected;

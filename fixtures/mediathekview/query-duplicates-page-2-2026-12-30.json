@@ -1,0 +1,44 @@
+{
+  "_fixtureNote": "Second page for paging and duplicate-merge tests. Adds an Audiodeskription variant to row 0 (prefix/suffix title patterns), a variant to row 1 (matching episode number 226), and one new row.",
+  "result": {
+    "results": [
+      {
+        "channel": "ZDF",
+        "topic": "SOKO München",
+        "title": "Warmes Bier geht nicht (Audiodeskription)",
+        "description": "SOKO München ermittelt.",
+        "timestamp": 1798400000,
+        "duration": 2597,
+        "url_website": "https://www.zdf.de/serien/soko-muenchen/warmes-bier-geht-nicht-108.html",
+        "url_video": "https://media.example/zdf/warmes-bier-2.mp4",
+        "filmlisteTimestamp": 1798450000,
+        "id": "page2-warmes-2"
+      },
+      {
+        "channel": "KiKA",
+        "topic": "Die Pfefferkörner",
+        "title": "226. Miese Nummer (Audiodeskription)",
+        "description": "Kinderserie.",
+        "timestamp": 1798390000,
+        "duration": 1684,
+        "url_website": "https://www.kika.de/die-pfefferkoerner/videos/audiodeskription/miese-nummer-sachtzehn-e-hoerfassung-102",
+        "url_video": "https://media.example/kika/miese-nummer-2.mp4",
+        "filmlisteTimestamp": 1798440000,
+        "id": "page2-miese-2"
+      },
+      {
+        "channel": "ZDF",
+        "topic": "Löwenzahn",
+        "title": "Hörfassung: Fahrrad",
+        "description": "Kinderserie.",
+        "timestamp": 1798380000,
+        "duration": 1412,
+        "url_website": "https://www.zdf.de/kinder/loewenzahn/hoerfassung-fahrrad-100.html",
+        "url_video": "https://media.example/zdf/fahrrad.mp4",
+        "filmlisteTimestamp": 1798430000,
+        "id": "page2-fahrrad-1"
+      }
+    ]
+  },
+  "err": null
+}

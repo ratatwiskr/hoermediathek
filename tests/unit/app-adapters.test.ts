@@ -3,10 +3,12 @@ import { AD_EVIDENCE, AD_STATUS } from '../../src/core/ad-status.js';
 import { parseMvwItem } from '../../src/core/mediathekview.js';
 import {
   DEFAULT_AD_SEARCH_TERMS,
+  MVW_PAGE_SIZE,
   resolveKika,
   resolveMvwItem,
   resolvePastedUrl,
   resolveZdf,
+  searchMediathekPage,
   searchMediathekView,
 } from '../../src/app/adapters.js';
 import { AppError } from '../../src/app/errors.js';
@@ -69,6 +71,42 @@ describe('MediathekViewWeb search adapter', () => {
     expect(contentType).toBe('text/plain;charset=UTF-8');
     expect(items).toHaveLength(3);
     expect(items.every((item) => item.adStatus === AD_STATUS.UNVERIFIED)).toBe(true);
+  });
+
+  it('fetches 30 items per page with offset and reports more pages before client filtering', async () => {
+    const rawResults = Array.from({ length: MVW_PAGE_SIZE }, (_, index) => ({
+      channel: index === 0 ? 'ARD' : 'ZDF',
+      topic: `Reihe ${index}`,
+      title: `Titel ${index}`,
+      duration: 300,
+      url_website: `https://www.zdf.de/video/titel-${index}-100`,
+      url_video: `https://media.example/titel-${index}.mp4`,
+      id: `id-${index}`,
+    }));
+    const bodies: any[] = [];
+    const fetchImpl = asFetch(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ result: { results: rawResults } });
+    });
+    const page = await searchMediathekPage('Test', {
+      offset: 30,
+      size: 30,
+      sources: ['zdf', 'kika'],
+      deps: { fetchImpl },
+    });
+    expect(bodies[0].size).toBe(30);
+    expect(bodies[0].offset).toBe(30);
+    expect(bodies[0].queries[0]).toEqual({ fields: ['topic', 'title'], query: 'Test' });
+    expect(page.rawCount).toBe(30);
+    expect(page.hasMore).toBe(true);
+    expect(page.items).toHaveLength(29);
+
+    const short = await searchMediathekPage('Test', {
+      deps: { fetchImpl: asFetch(async () => jsonResponse(mvwFixture)) },
+    });
+    expect(short.rawCount).toBe(3);
+    expect(short.hasMore).toBe(false);
+    expect(short.items).toHaveLength(3);
   });
 
   it('reports HTTP errors, malformed JSON, unexpected shapes and missing sources', async () => {

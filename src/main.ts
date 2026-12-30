@@ -1,5 +1,17 @@
 import './styles.css';
-import { AD_EVIDENCE_TEXT } from './core/ad-status.js';
+import { AD_EVIDENCE_TEXT, hasAdTextMarker } from './core/ad-status.js';
+import {
+  audioLabelFor,
+  mergeMediaItems,
+  variantHasAdHint,
+  type MergedMediaRow,
+} from './core/merge.js';
+import {
+  buildShareHash,
+  isShareablePageUrl,
+  parseShareHash,
+  type SharePayload,
+} from './core/share-link.js';
 import type {
   AdEvidence,
   AdSelection,
@@ -7,11 +19,13 @@ import type {
   MediaItem,
   PlaybackPlan,
 } from './core/types.js';
+import { chooseAudioVariant } from './app/audio-choice.js';
 import {
+  MVW_PAGE_SIZE,
   resolveMvwItem,
   resolvePastedUrl,
   resolveRestoredItem,
-  searchMediathekView,
+  searchMediathekPage,
   type AdapterDeps,
 } from './app/adapters.js';
 import { AppError, userMessage } from './app/errors.js';
@@ -20,16 +34,14 @@ import { StreamPlayer } from './app/playback.js';
 import { SleepTimer, type SleepStopReason } from './app/sleep-timer.js';
 import { PlayerStore } from './app/storage.js';
 
-type View = 'search' | 'player';
+type View = 'search' | 'player' | 'link-error';
 
 interface Message {
   kind: 'status' | 'alert';
   text: string;
 }
 
-interface SearchResultView {
-  item: MediaItem;
-}
+type SearchResultView = MergedMediaRow;
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -44,10 +56,20 @@ const searchInput = byId<HTMLInputElement>('search-input');
 const searchButton = byId<HTMLButtonElement>('search-button');
 const searchMessage = byId<HTMLParagraphElement>('search-message');
 const searchResults = byId<HTMLUListElement>('search-results');
+const searchFooter = byId<HTMLElement>('search-footer');
+const searchMoreStatus = byId<HTMLParagraphElement>('search-more-status');
+const loadMoreButton = byId<HTMLButtonElement>('load-more');
+const searchSentinel = byId<HTMLElement>('search-sentinel');
 
 const backToSearch = byId<HTMLButtonElement>('back-to-search');
 const playerTitle = byId<HTMLHeadingElement>('player-title');
 const audioType = byId<HTMLParagraphElement>('audio-type');
+const shareButton = byId<HTMLButtonElement>('share-button');
+const shareStatus = byId<HTMLParagraphElement>('share-status');
+const sharedStart = byId<HTMLButtonElement>('shared-start');
+const linkErrorView = byId<HTMLElement>('view-link-error');
+const linkErrorMessage = byId<HTMLParagraphElement>('link-error-message');
+const linkErrorSearch = byId<HTMLButtonElement>('link-error-search');
 const playerMessage = byId<HTMLParagraphElement>('player-message');
 const video = byId<HTMLVideoElement>('media');
 const timeCurrent = byId<HTMLSpanElement>('time-current');
@@ -68,6 +90,15 @@ let currentTracks: AudioTrack[] = [];
 let currentSelection: AdSelection | null = null;
 let currentActiveIndex: number | null = null;
 let currentSearchResults: SearchResultView[] = [];
+let searchLoadedItems: MediaItem[] = [];
+let currentSearchTerm = '';
+let searchOffset = 0;
+let searchHasMore = false;
+let searchLoadingMore = false;
+let searchMoreMessage: Message | null = null;
+let searchOperationId = 0;
+let activeSearchController: AbortController | null = null;
+let searchObserver: IntersectionObserver | null = null;
 let searchMessageState: Message | null = null;
 let playerMessageState: string | null = null;
 const resultMessages = new Map<number, Message>();
@@ -79,6 +110,10 @@ let resumeAppliedForLoad = false;
 let lastPositionSave = 0;
 let isSeeking = false;
 let pendingAutoplay = false;
+let currentTitleHasAdHint = false;
+let currentDisplayTitle = '';
+let pendingLinkPosition: number | null = null;
+let pendingSharedPlay = false;
 
 function announce(message: string): void {
   liveRegion.textContent = '';
@@ -133,7 +168,6 @@ function setResultMessage(index: number, message: Message | null): void {
 
 function setBusy(value: boolean): void {
   busy = value;
-  searchButton.disabled = value;
   searchResults.querySelectorAll<HTMLButtonElement>('button.result-row').forEach((button) => {
     button.disabled = value;
   });
@@ -143,9 +177,11 @@ function setView(next: View, { focus = true }: { focus?: boolean } = {}): void {
   view = next;
   searchView.hidden = next !== 'search';
   playerView.hidden = next !== 'player';
+  linkErrorView.hidden = next !== 'link-error';
   if (focus) {
     if (next === 'search') searchInput.focus();
-    else playerTitle.focus();
+    else if (next === 'player') playerTitle.focus();
+    else linkErrorSearch.focus();
   }
 }
 
@@ -208,76 +244,97 @@ function isCurrentOperation(id: number): boolean {
   return id === operationId;
 }
 
+function beginSearchOperation(): { id: number; deps: AdapterDeps } {
+  activeSearchController?.abort();
+  const controller = new AbortController();
+  activeSearchController = controller;
+  searchOperationId += 1;
+  return {
+    id: searchOperationId,
+    deps: {
+      fetchImpl: globalThis.fetch.bind(globalThis),
+      timeoutMs: adapterTimeoutMs,
+      signal: controller.signal,
+    },
+  };
+}
+
+function isCurrentSearch(id: number): boolean {
+  return id === searchOperationId;
+}
+
+function createResultRowElement(index: number): HTMLLIElement {
+  const result = currentSearchResults[index];
+  const item = result.primary;
+  const title = item.title || 'Ohne Titel';
+
+  const li = document.createElement('li');
+  li.className = 'result-item';
+  li.dataset.resultIndex = String(index);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'result-row';
+  button.dataset.action = 'play-result';
+  button.dataset.index = String(index);
+  button.disabled = busy;
+
+  const titleSpan = document.createElement('span');
+  titleSpan.className = 'result-title';
+  titleSpan.textContent = title;
+  button.append(titleSpan);
+
+  const metaParts: string[] = [];
+  if (item.series) metaParts.push(item.series);
+  if (item.durationSeconds) metaParts.push(formatTime(item.durationSeconds));
+  if (metaParts.length > 0) {
+    const meta = document.createElement('span');
+    meta.className = 'result-meta';
+    meta.textContent = metaParts.join(' · ');
+    button.append(meta);
+  }
+
+  const message = document.createElement('p');
+  message.className = 'result-message message';
+  applyMessage(message, resultMessages.get(index) ?? null);
+
+  li.append(button, message);
+  return li;
+}
+
 function renderSearchResults(): void {
   searchResults.replaceChildren();
-  for (const [index, result] of currentSearchResults.entries()) {
-    const item = result.item;
-    const title = item.title || 'Ohne Titel';
-
-    const li = document.createElement('li');
-    li.className = 'result-item';
-    li.dataset.resultIndex = String(index);
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'result-row';
-    button.dataset.action = 'play-result';
-    button.dataset.index = String(index);
-    button.disabled = busy;
-
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'result-title';
-    titleSpan.textContent = title;
-    button.append(titleSpan);
-
-    const metaParts: string[] = [];
-    if (item.series) metaParts.push(item.series);
-    if (item.durationSeconds) metaParts.push(formatTime(item.durationSeconds));
-    if (metaParts.length > 0) {
-      const meta = document.createElement('span');
-      meta.className = 'result-meta';
-      meta.textContent = metaParts.join(' · ');
-      button.append(meta);
-    }
-
-    const message = document.createElement('p');
-    message.className = 'result-message message';
-    applyMessage(message, resultMessages.get(index) ?? null);
-
-    li.append(button, message);
-    searchResults.append(li);
+  for (let index = 0; index < currentSearchResults.length; index += 1) {
+    searchResults.append(createResultRowElement(index));
   }
+}
+
+function appendNewSearchRows(fromIndex: number): void {
+  for (let index = fromIndex; index < currentSearchResults.length; index += 1) {
+    searchResults.append(createResultRowElement(index));
+  }
+}
+
+function itemHasAdTitle(item: MediaItem | null): boolean {
+  return !!item && hasAdTextMarker(item.title);
+}
+
+function hasProvenAd(): boolean {
+  const plan = currentPlan;
+  if (!plan) return false;
+  if (plan.kind === 'hls') {
+    if (!currentSelection) return false;
+    return currentSelection.status === 'ad-selected' && currentSelection.adEvidence !== 'none';
+  }
+  if (plan.kind === 'progressive') return plan.adEvidence !== 'none';
+  return false;
 }
 
 function describeAudioType(): string {
   const plan = currentPlan;
   if (!plan) return '';
-
-  if (plan.kind === 'hls') {
-    const selection = currentSelection;
-    if (!selection) return 'Audio wird geprüft …';
-
-    if (selection.status === 'ad-selected') {
-      const name = selection.selectedName || 'Audiodeskription';
-      return `AD-Track: ${name} (Quelle: ${AD_EVIDENCE_TEXT[selection.adEvidence]})`;
-    }
-
-    if (selection.status === 'standard-fallback') {
-      if (selection.adAvailable) return 'Normalton (AD-Track verfügbar)';
-      return 'Normalton – kein AD-Track in diesem Stream';
-    }
-
-    return 'Audio-Trackliste nicht verfügbar – AD nicht bestätigt';
-  }
-
-  if (plan.kind === 'progressive') {
-    if (plan.adEvidence !== 'none') {
-      return `AD-Audio (Quelle: ${AD_EVIDENCE_TEXT[plan.adEvidence]}) – keine separate Trackliste`;
-    }
-    return 'AD nicht bestätigt – dieser Stream hat keine Trackliste';
-  }
-
-  return '';
+  if (plan.kind === 'hls' && !currentSelection) return 'Audio wird geprüft …';
+  return audioLabelFor({ provenAd: hasProvenAd(), adTitleHint: currentTitleHasAdHint });
 }
 
 function renderAudioType(): void {
@@ -288,6 +345,18 @@ function renderAudioType(): void {
       : currentPlan?.kind === 'progressive'
         ? 'progressive'
         : '';
+  const evidence =
+    currentPlan?.kind === 'hls'
+      ? currentSelection?.adEvidence ?? 'none'
+      : currentPlan?.kind === 'progressive'
+        ? currentPlan.adEvidence
+        : 'none';
+  audioType.dataset.evidence = evidence;
+  if (hasProvenAd() && evidence !== 'none') {
+    audioType.title = `Quelle: ${AD_EVIDENCE_TEXT[evidence]}`;
+  } else {
+    audioType.removeAttribute('title');
+  }
 }
 
 function renderPlayerMetadata(): void {
@@ -296,8 +365,9 @@ function renderPlayerMetadata(): void {
     mediaSession.updateMetadata(null);
     return;
   }
-  playerTitle.textContent = plan.mediaItem.title || 'Ohne Titel';
-  mediaSession.updateMetadata(plan.mediaItem);
+  const title = currentDisplayTitle || plan.mediaItem.title || 'Ohne Titel';
+  playerTitle.textContent = title;
+  mediaSession.updateMetadata({ ...plan.mediaItem, title });
 }
 
 function renderSleepUi(): void {
@@ -391,6 +461,20 @@ function savePositionNow(): void {
 function applyStoredPosition(): void {
   if (resumeAppliedForLoad || !currentPlan) return;
   resumeAppliedForLoad = true;
+  if (pendingLinkPosition !== null) {
+    let target = pendingLinkPosition;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      target = Math.min(Math.max(0, target), Math.max(0, video.duration - 1));
+    }
+    try {
+      video.currentTime = target;
+      progressStatus.textContent = `Ab ${formatTime(target)}.`;
+      announce(progressStatus.textContent);
+    } catch {
+      // If the browser cannot seek yet, playback starts at the beginning.
+    }
+    return;
+  }
   const saved = store.getPosition(currentPlan.mediaItem.id);
   if (
     saved === undefined ||
@@ -467,6 +551,24 @@ function playVideo(): void {
     return;
   }
   setPlayerMessage(null);
+  sharedStart.hidden = true;
+  if (pendingLinkPosition !== null && !resumeAppliedForLoad && video.readyState < 1) {
+    pendingSharedPlay = true;
+    return;
+  }
+  applyStoredPosition();
+  requestPlay();
+}
+
+function startSharedPlayback(): void {
+  if (!currentPlan) return;
+  setPlayerMessage(null);
+  sharedStart.hidden = true;
+  if (pendingLinkPosition !== null && !resumeAppliedForLoad && video.readyState < 1) {
+    pendingSharedPlay = true;
+    return;
+  }
+  applyStoredPosition();
   requestPlay();
 }
 
@@ -475,17 +577,128 @@ function togglePlay(): void {
   else video.pause();
 }
 
+function setShareStatus(message: Message | null): void {
+  applyMessage(shareStatus, message);
+}
+
+function updateShareUi(): void {
+  const plan = currentPlan;
+  const shareable = !!plan && isShareablePageUrl(plan.mediaItem.publicUrl);
+  shareButton.hidden = !shareable;
+  if (shareable) {
+    shareButton.textContent =
+      typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+        ? 'Senden'
+        : 'Link kopieren';
+  }
+  setShareStatus(null);
+}
+
+function currentShareLink(): string | null {
+  const plan = currentPlan;
+  if (!plan || !isShareablePageUrl(plan.mediaItem.publicUrl)) return null;
+  const liveTime = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : 0;
+  const seconds = Math.floor(liveTime > 0 ? liveTime : pendingLinkPosition ?? 0);
+  const base = `${window.location.origin}${window.location.pathname}`;
+  try {
+    return `${base}${buildShareHash({
+      pageUrl: plan.mediaItem.publicUrl,
+      seconds,
+      title: currentDisplayTitle || plan.mediaItem.title,
+    })}`;
+  } catch {
+    return null;
+  }
+}
+
+async function shareCurrentItem(): Promise<void> {
+  const link = currentShareLink();
+  const plan = currentPlan;
+  if (!link || !plan) return;
+  const title = currentDisplayTitle || plan.mediaItem.title || 'HörMediathek';
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url: link });
+      setShareStatus({ kind: 'status', text: 'Link gesendet.' });
+      announce('Link gesendet.');
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name === 'AbortError') return;
+      setShareStatus({
+        kind: 'alert',
+        text: 'Teilen geht gerade nicht. Bitte nochmal versuchen.',
+      });
+    }
+    return;
+  }
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+    await navigator.clipboard.writeText(link);
+    setShareStatus({ kind: 'status', text: 'Link kopiert.' });
+    announce('Link kopiert.');
+  } catch {
+    setShareStatus({
+      kind: 'alert',
+      text: 'Kopieren geht gerade nicht. Bitte nochmal versuchen.',
+    });
+  }
+}
+
+function showLinkError(): void {
+  linkErrorMessage.textContent = 'Dieser Link geht nicht mehr.';
+  setView('link-error', { focus: true });
+}
+
+async function openShareLink(payload: SharePayload): Promise<void> {
+  setSearchMessage(null);
+  const { id, deps } = beginOperation();
+  try {
+    const plan = await resolvePastedUrl(payload.pageUrl, deps);
+    if (!isCurrentOperation(id)) return;
+    const displayTitle = payload.title || plan.mediaItem.title;
+    openPlan(plan, {
+      focus: false,
+      switchView: true,
+      autoplay: false,
+      sharedSeek: payload.seconds,
+      displayTitle,
+      adTitleHint: hasAdTextMarker(displayTitle) || hasAdTextMarker(plan.mediaItem.title),
+    });
+    sharedStart.focus();
+  } catch (error) {
+    if (!isCurrentOperation(id)) return;
+    if (error instanceof AppError && error.code === 'ABORT') return;
+    showLinkError();
+  }
+}
+
 function openPlan(
   plan: PlaybackPlan,
   {
     focus = true,
     switchView = true,
     autoplay = false,
-  }: { focus?: boolean; switchView?: boolean; autoplay?: boolean } = {},
+    adTitleHint,
+    sharedSeek = null,
+    displayTitle = null,
+  }: {
+    focus?: boolean;
+    switchView?: boolean;
+    autoplay?: boolean;
+    adTitleHint?: boolean;
+    sharedSeek?: number | null;
+    displayTitle?: string | null;
+  } = {},
 ): void {
   setPlayerMessage(null);
   sleepTimer.cancel();
   currentPlan = plan;
+  currentDisplayTitle = displayTitle?.trim() || plan.mediaItem.title || 'Ohne Titel';
+  currentTitleHasAdHint = adTitleHint ?? itemHasAdTitle(plan.mediaItem);
+  pendingLinkPosition =
+    typeof sharedSeek === 'number' && Number.isFinite(sharedSeek) && sharedSeek >= 0
+      ? sharedSeek
+      : null;
+  pendingSharedPlay = false;
   currentTracks = [];
   currentSelection = null;
   currentActiveIndex = null;
@@ -493,10 +706,17 @@ function openPlan(
   lastPositionSave = 0;
   pendingAutoplay = autoplay;
   progressStatus.textContent = '';
+  sharedStart.hidden = true;
+  sharedStart.textContent = '';
+  if (pendingLinkPosition !== null) {
+    sharedStart.textContent = `Ab ${formatTime(pendingLinkPosition)} abspielen`;
+    sharedStart.hidden = false;
+  }
 
   if (switchView) setView('player', { focus });
   renderPlayerMetadata();
   renderAudioType();
+  updateShareUi();
   updateProgressUi();
   updatePlayPauseUi();
   renderSleepUi();
@@ -519,34 +739,146 @@ function openPlan(
   }
 }
 
-async function runSearch(): Promise<void> {
-  if (busy) return;
-  setSearchMessage(null);
+function resetSearchPaging(): void {
+  searchLoadedItems = [];
+  currentSearchTerm = '';
+  searchOffset = 0;
+  searchHasMore = false;
+  searchLoadingMore = false;
+  searchMoreMessage = null;
   resultMessages.clear();
   currentSearchResults = [];
-  renderSearchResults();
+  applyMessage(searchMoreStatus, null);
+  loadMoreButton.hidden = true;
+  loadMoreButton.disabled = false;
+  searchFooter.hidden = true;
+}
 
-  const { id, deps } = beginOperation();
-  setBusy(true);
+function renderSearchFooter(): void {
+  if (currentSearchResults.length === 0) {
+    searchFooter.hidden = true;
+    setSearchMoreMessage(null);
+    loadMoreButton.hidden = true;
+    loadMoreButton.disabled = false;
+    return;
+  }
+  searchFooter.hidden = false;
+  if (searchLoadingMore) {
+    setSearchMoreMessage({ kind: 'status', text: 'Weitere Ergebnisse werden geladen …' });
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = true;
+    return;
+  }
+  if (searchMoreMessage?.kind === 'alert') {
+    applyMessage(searchMoreStatus, searchMoreMessage);
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = false;
+    return;
+  }
+  if (searchHasMore) {
+    setSearchMoreMessage(null);
+    loadMoreButton.hidden = false;
+    loadMoreButton.disabled = false;
+    return;
+  }
+  setSearchMoreMessage({ kind: 'status', text: 'Keine weiteren Ergebnisse.' });
+  loadMoreButton.hidden = true;
+  loadMoreButton.disabled = false;
+}
+
+function setSearchMoreMessage(message: Message | null): void {
+  searchMoreMessage = message;
+  applyMessage(searchMoreStatus, searchMoreMessage);
+}
+
+function setupSearchObserver(): void {
+  if (typeof IntersectionObserver === 'undefined') return;
+  searchObserver = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (searchLoadingMore || !searchHasMore || searchMoreMessage?.kind === 'alert') return;
+      void loadMoreResults();
+    },
+    { root: null, rootMargin: '0px' },
+  );
+  searchObserver.observe(searchSentinel);
+}
+
+async function runSearch(): Promise<void> {
+  const term = searchInput.value.trim();
+  // An empty search field does nothing.
+  if (!term) return;
+
+  activeController?.abort();
+  setSearchMessage(null);
+  resetSearchPaging();
+  currentSearchTerm = term;
+  renderSearchResults();
+  renderSearchFooter();
+
+  const { id, deps } = beginSearchOperation();
   setSearchMessage({ kind: 'status', text: 'Suche läuft …' });
 
   try {
-    const items = await searchMediathekView(searchInput.value, { deps });
-    if (!isCurrentOperation(id)) return;
-    currentSearchResults = items.map((item) => ({ item }));
+    const page = await searchMediathekPage(term, {
+      offset: 0,
+      size: MVW_PAGE_SIZE,
+      deps,
+    });
+    if (!isCurrentSearch(id)) return;
+    searchLoadedItems = page.items;
+    searchOffset = page.rawCount;
+    searchHasMore = page.hasMore;
+    currentSearchResults = mergeMediaItems(searchLoadedItems);
     renderSearchResults();
+    renderSearchFooter();
     setSearchMessage(
-      items.length ? null : { kind: 'status', text: 'Nichts gefunden. Versuch es mit einem anderen Wort.' },
+      currentSearchResults.length
+        ? null
+        : { kind: 'status', text: 'Nichts gefunden. Versuch es mit einem anderen Wort.' },
     );
   } catch (error) {
-    if (!isCurrentOperation(id)) return;
+    if (!isCurrentSearch(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
     currentSearchResults = [];
+    searchHasMore = false;
     resultMessages.clear();
     renderSearchResults();
+    renderSearchFooter();
     setSearchMessage({ kind: 'alert', text: userMessage(error) });
-  } finally {
-    if (isCurrentOperation(id)) setBusy(false);
+  }
+}
+
+async function loadMoreResults(): Promise<void> {
+  if (searchLoadingMore || !searchHasMore || !currentSearchTerm) return;
+  const term = currentSearchTerm;
+  const offset = searchOffset;
+  const { id, deps } = beginSearchOperation();
+  searchLoadingMore = true;
+  setSearchMoreMessage(null);
+  renderSearchFooter();
+
+  try {
+    const page = await searchMediathekPage(term, {
+      offset,
+      size: MVW_PAGE_SIZE,
+      deps,
+    });
+    if (!isCurrentSearch(id)) return;
+    const previousRowCount = currentSearchResults.length;
+    searchLoadedItems = [...searchLoadedItems, ...page.items];
+    searchOffset = offset + page.rawCount;
+    searchHasMore = page.hasMore;
+    searchLoadingMore = false;
+    currentSearchResults = mergeMediaItems(searchLoadedItems);
+    appendNewSearchRows(previousRowCount);
+    renderSearchFooter();
+  } catch (error) {
+    if (!isCurrentSearch(id)) return;
+    searchLoadingMore = false;
+    if (error instanceof AppError && error.code === 'ABORT') return;
+    setSearchMoreMessage({ kind: 'alert', text: userMessage(error) });
+    renderSearchFooter();
   }
 }
 
@@ -560,10 +892,18 @@ async function openSearchResult(index: number): Promise<void> {
   const { id, deps } = beginOperation();
   setBusy(true);
   try {
-    const plan = await resolveMvwItem(result.item, deps);
+    const choice = await chooseAudioVariant(result.variants, (item) =>
+      resolveMvwItem(item, deps),
+    );
     if (!isCurrentOperation(id)) return;
     setResultMessage(index, null);
-    openPlan(plan, { focus: true, switchView: true, autoplay: true });
+    openPlan(choice.plan, {
+      focus: true,
+      switchView: true,
+      autoplay: true,
+      adTitleHint:
+        itemHasAdTitle(choice.variant) || itemHasAdTitle(result.primary) || variantHasAdHint(choice.variant),
+    });
   } catch (error) {
     if (!isCurrentOperation(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
@@ -580,7 +920,12 @@ async function restoreLastItem(): Promise<void> {
   try {
     const plan = await resolveRestoredItem(last, deps);
     if (!isCurrentOperation(id)) return;
-    openPlan(plan, { focus: false, switchView: false, autoplay: false });
+    openPlan(plan, {
+      focus: false,
+      switchView: false,
+      autoplay: false,
+      adTitleHint: hasAdTextMarker(last.title) || hasAdTextMarker(plan.mediaItem.title),
+    });
   } catch (error) {
     if (!isCurrentOperation(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
@@ -601,6 +946,10 @@ function wireEvents(): void {
     void runSearch();
   });
 
+  loadMoreButton.addEventListener('click', () => {
+    void loadMoreResults();
+  });
+
   searchResults.addEventListener('click', (event) => {
     const target = event.target as Element | null;
     const button = target?.closest<HTMLButtonElement>('[data-action="play-result"]');
@@ -611,6 +960,27 @@ function wireEvents(): void {
   });
 
   backToSearch.addEventListener('click', () => setView('search'));
+  shareButton.addEventListener('click', () => {
+    void shareCurrentItem();
+  });
+  sharedStart.addEventListener('click', startSharedPlayback);
+  linkErrorSearch.addEventListener('click', () => {
+    try {
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } catch {
+      // Ignore history errors in restricted environments.
+    }
+    setView('search');
+  });
+  window.addEventListener('hashchange', () => {
+    const shared = parseShareHash(window.location.hash);
+    if (shared.status === 'ok') {
+      setSearchMessage(null);
+      void openShareLink(shared.payload);
+    } else if (shared.status === 'invalid') {
+      showLinkError();
+    }
+  });
 
   playToggle.addEventListener('click', togglePlay);
   skipBack.addEventListener('click', () => skipBy(-30));
@@ -659,6 +1029,10 @@ function wireEvents(): void {
     applyStoredPosition();
     updateProgressUi();
     mediaSession.updatePosition(video);
+    if (pendingSharedPlay) {
+      pendingSharedPlay = false;
+      requestPlay();
+    }
   });
 
   video.addEventListener('durationchange', () => updateProgressUi());
@@ -705,14 +1079,28 @@ function wireEvents(): void {
 
 function initialize(): void {
   wireEvents();
+  setupSearchObserver();
   const rate = store.getSpeed();
   video.defaultPlaybackRate = rate;
   video.playbackRate = rate;
   renderSearchResults();
+  renderSearchFooter();
   renderAudioType();
   renderSleepUi();
   updatePlayPauseUi();
   updateProgressUi();
+
+  const shared = parseShareHash(window.location.hash);
+  if (shared.status === 'ok') {
+    playerTitle.textContent = shared.payload.title || '…';
+    setView('player', { focus: false });
+    void openShareLink(shared.payload);
+    return;
+  }
+  if (shared.status === 'invalid') {
+    showLinkError();
+    return;
+  }
   setView('search', { focus: false });
   void restoreLastItem();
 }
@@ -740,6 +1128,13 @@ declare global {
         source: string;
         adStatus: string;
         publicUrl: string;
+      }>;
+      getSearchRows(): Array<{
+        title: string;
+        series: string | null;
+        durationSeconds: number | null;
+        variantCount: number;
+        variantTitles: string[];
       }>;
     };
   }
@@ -773,11 +1168,20 @@ if (import.meta.env.DEV) {
       };
     },
     getSearchResults() {
-      return currentSearchResults.map(({ item }) => ({
-        title: item.title,
-        source: item.source,
-        adStatus: item.adStatus,
-        publicUrl: item.publicUrl,
+      return currentSearchResults.map(({ primary }) => ({
+        title: primary.title,
+        source: primary.source,
+        adStatus: primary.adStatus,
+        publicUrl: primary.publicUrl,
+      }));
+    },
+    getSearchRows() {
+      return currentSearchResults.map((row) => ({
+        title: row.primary.title,
+        series: row.primary.series ?? null,
+        durationSeconds: row.primary.durationSeconds ?? null,
+        variantCount: row.variants.length,
+        variantTitles: row.variants.map((variant) => variant.title),
       }));
     },
   };

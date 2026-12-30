@@ -149,9 +149,7 @@ test.describe('plain-language errors, fallbacks and restore', () => {
     await search(page);
     await page.getByRole('button', { name: /Hörfassung: Die goldene Gans/ }).click();
     await expect(page.locator('#player-title')).toHaveText('Hörfassung: Die goldene Gans');
-    await expect(page.locator('#audio-type')).toHaveText(
-      'AD nicht bestätigt – dieser Stream hat keine Trackliste',
-    );
+    await expect(page.locator('#audio-type')).toHaveText('Audiodeskription nicht bestätigt');
     let state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
     expect(state?.planKind).toBe('progressive');
     expect(state?.fallbackUsed).toBe(true);

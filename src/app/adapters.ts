@@ -38,6 +38,7 @@ import type {
 import { AppError } from './errors.js';
 
 export const DEFAULT_AD_SEARCH_TERMS = ['Hörfassung', 'Audiodeskription', 'Hörfilm'] as const;
+export const MVW_PAGE_SIZE = 30;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export interface AdapterDeps {
@@ -333,18 +334,33 @@ async function handleSourceFailure(
   throw new AppError('UNAVAILABLE', `The ${label} request failed.`);
 }
 
-export async function searchMediathekView(
+export interface SearchPageResult {
+  items: MediaItem[];
+  hasMore: boolean;
+  rawCount: number;
+}
+
+export async function searchMediathekPage(
   term: string,
   {
+    offset = 0,
+    size = MVW_PAGE_SIZE,
     sources = ['zdf', 'kika'],
     deps = {},
-  }: { sources?: Array<'zdf' | 'kika'>; deps?: AdapterDeps } = {},
-): Promise<MediaItem[]> {
+  }: {
+    offset?: number;
+    size?: number;
+    sources?: Array<'zdf' | 'kika'>;
+    deps?: AdapterDeps;
+  } = {},
+): Promise<SearchPageResult> {
   const channels = sources.map((source) => (source === 'zdf' ? 'ZDF' : 'KiKA'));
   if (channels.length === 0) {
     throw new AppError('UNSUPPORTED', 'Select at least one source.');
   }
 
+  const safeOffset = Number.isFinite(offset) && offset > 0 ? Math.floor(offset) : 0;
+  const safeSize = Number.isFinite(size) && size > 0 ? Math.floor(size) : MVW_PAGE_SIZE;
   const trimmed = term.trim();
   const terms = trimmed ? [trimmed] : [...DEFAULT_AD_SEARCH_TERMS];
   const json = await requestJson<unknown>(
@@ -353,7 +369,7 @@ export async function searchMediathekView(
       method: 'POST',
       // The MVW OPTIONS response has no CORS headers. text/plain avoids a preflight.
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(buildMvwQuery({ terms, channels, size: 30 })),
+      body: JSON.stringify(buildMvwQuery({ terms, channels, size: safeSize, offset: safeOffset })),
     },
     deps,
   );
@@ -363,7 +379,27 @@ export async function searchMediathekView(
     throw new AppError('FORMAT', 'MediathekViewWeb answered with an unexpected format.');
   }
   const wanted: MediaSourceId[] = sources;
-  return parseMvwResponse(json).filter((item) => wanted.includes(item.source));
+  const items = parseMvwResponse(json).filter((item) => wanted.includes(item.source));
+  return {
+    items,
+    // More pages are available only when the server returned a full page.
+    // Count the raw page before client-side source filtering.
+    hasMore: results.length === safeSize,
+    rawCount: results.length,
+  };
+}
+
+export async function searchMediathekView(
+  term: string,
+  options: {
+    offset?: number;
+    size?: number;
+    sources?: Array<'zdf' | 'kika'>;
+    deps?: AdapterDeps;
+  } = {},
+): Promise<MediaItem[]> {
+  const page = await searchMediathekPage(term, options);
+  return page.items;
 }
 
 export async function resolveZdf(

@@ -47,9 +47,9 @@ This project streams or links to publicly available content. It must not:
 
 ## Test harness notes
 
-- `tests/e2e/` mocks MediathekViewWeb, ZDF Futura and KiKA responses through Playwright routes using `fixtures/`. Because the minimal UI has no link input, tests resolve ZDF/KiKA search results against the local synthetic masters.
+- `tests/e2e/` mocks MediathekViewWeb, ZDF Futura and KiKA responses through Playwright routes using `fixtures/`. Because the minimal UI has no link input, tests resolve ZDF/KiKA search results against the local synthetic masters; share-link tests open the hash directly and paging tests split a fixture across two pages by request offset.
 - `scripts/e2e-server.mjs` generates synthetic HLS with `ffmpeg` and serves it under `/__hls/` on the local Vite server.
-- Tests use hls.js in real Firefox, inspect requested audio-playlist paths, check tap-to-play and blocked autoplay, background restore, plain-language contextual errors, and check the dark mobile layout at 360×800 and 412×915 (18 px body text, 48 px touch targets, axe and focus).
+- Tests use hls.js in real Firefox, inspect requested audio-playlist paths, check paging on scroll and "Mehr laden", page-failure retry and new-search cancellation, duplicate merging across pages, audio-variant choice, tap-to-play and blocked autoplay, background restore, share links in a second empty browser context, broken/expired links, plain-language contextual errors, and check the dark mobile layout at 360×800 and 412×915 (18 px body text, 48 px touch targets, axe and focus).
 - `window.__HM_TEST__` is available only in development for timeout, sleep-timer, search-state and direct-URL hooks; production builds exclude it.
 
 ## Manual release checklist (Android phone)
@@ -67,6 +67,9 @@ This project streams or links to publicly available content. It must not:
 - [ ] Background playback continues after switching apps, where permitted.
 - [ ] Sleep timer fades audio and stops playback; end-of-episode stops at the end.
 - [ ] Errors are plain German sentences near the tapped control, for example "Das geht gerade nicht. Bitte nochmal versuchen."
+- [ ] Search loads more rows on scroll and with "Mehr laden"; an empty field does nothing; a new search resets the list; a failed page keeps loaded rows and can be retried.
+- [ ] Duplicate AD/standard entries for the same episode appear as one row; tapping it plays the proven AD variant when available, otherwise standard audio without a dialog. The audio line shows "Audiodeskription", "Normalton" or "Audiodeskription nicht bestätigt".
+- [ ] The player offers "Senden" (or "Link kopieren") when the item has a zdf.de/kika.de page URL. Send the link to a messenger and open it on a second phone or a private browser window: the title and "Ab m:ss abspielen" appear, tapping starts at that position, and the link position wins over an old saved position. A broken or expired link shows one sentence and "Zur Suche".
 - [ ] Portrait and landscape layouts have no horizontal overflow; controls remain reachable; body text is at least 18 px.
 - [ ] Standard-only or unverified streams never show an AD track label.
 
