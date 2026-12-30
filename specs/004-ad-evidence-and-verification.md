@@ -33,16 +33,16 @@ CI runs the same offline gate. It must not depend on live broadcaster services.
 - Generate a synthetic HLS fixture at test setup time with ffmpeg: a master playlist with separate audio renditions named `TV Ton`, `Audiodeskription`, and `Originalton`, each with distinct audio so the selected rendition is observable. The mock AD rendition can use `NAME="Audiodeskription"`; a second fixture uses `CHARACTERISTICS="public.accessibility.describes-video"`; a third fixture has standard audio only.
 - Serve the app and fixtures from a local test server. Mock MediathekViewWeb, ZDF Futura, and KiKA responses with files from `fixtures/` through request interception. Record requested audio-playlist URLs so tests prove which rendition hls.js actually fetched.
 - Verify with real hls.js in a headless browser:
-  - AD track is selected on manifest parse; the AD audio playlist and its segments are requested; `video.currentTime` advances while playing.
+  - Tapping a result resolves the stream and starts playback; if the browser blocks autoplay, the player shows a large play button. AD track is selected on manifest parse; the AD audio playlist and its segments are requested; `video.currentTime` advances while playing.
   - Standard-only master shows standard audio and never an AD label.
-  - Manual `.m3u8` input plays the local master and lists all audio tracks with their evidence.
-  - Play/pause, ±30 s skip, seek, speed, track switch, and sleep timer work; the timer fades and stops playback.
-  - Playback position persists and resume works after reload.
+  - Searched ZDF and KiKA items resolve through mocked fixtures to the local synthetic masters; the audio-type line shows the evidence source.
+  - Play/pause, ±30 s skip, position seek, and the collapsed sleep timer work; the timer fades and stops playback. "Show video", speed and the track list are absent from the screen.
+  - Playback position persists and background restore resumes after reload while the app stays on the search screen. A restored KiKA title keeps its stored name; restore works with the MediathekViewWeb fallback stream; a failed restore stays silent and keeps the saved title.
   - Media Session metadata is set and the action handlers `play`, `pause`, `seekbackward`, `seekforward`, `seekto`, `previoustrack`, `nexttrack` are registered.
-  - Error paths (HTTP error, timeout/abort, malformed JSON, 404 on old ZDF/KiKA item, blocked manifest) show a specific, honest message and fall back as documented.
+  - Error paths (search HTTP error, malformed JSON, timeout/abort on a result, 404 on old ZDF/KiKA item, blocked manifest) show plain-language German messages near the tapped control and fall back as documented.
   - No uncaught errors and no sensitive URL or token logging in the console.
-  - At 360×800 and 412×915: no horizontal overflow, touch targets are at least 48 px, the main play control is at least 72 px, axe-core reports no serious or critical violations, and keyboard focus is visible.
-  - `prefers-reduced-motion` and light/dark color schemes are applied.
+  - At 360×800 and 412×915: dark-only text UI with no images, no horizontal overflow, touch targets are at least 48 px, body text is at least 18 px, the main play control is at least 72 px, axe-core reports no serious or critical violations, and keyboard focus is visible.
+  - `prefers-reduced-motion` is applied and light/dark color schemes stay on the dark palette (Spec 006).
 - If the headless browser cannot decode the broadcaster codec mix, use a codec-capable browser binary for the live smoke test and keep the offline tests on a codec that the headless browser supports.
 
 ## Live smoke tests
@@ -56,10 +56,10 @@ CI runs the same offline gate. It must not depend on live broadcaster services.
 
 Failures due to offline network, geo-blocking, or external endpoint changes must fail clearly. They must not be reported as success.
 
-## Implementation status (2026-12-29)
+## Implementation status (2026-12-30)
 
-- `npm run verify` runs the full offline gate. Browser tests use Playwright Firefox because Chromium could not launch in the development environment; the synthetic HLS harness is generated with `ffmpeg` at test-server startup.
-- `scripts/live-smoke.mjs` implements the opt-in live check. It probes live MediathekViewWeb search (results all unverified), ZDF Futura resolution and AD master, KiKA assets resolution and an explicit AD rendition, then plays a real KiKA/ZDF HLS stream in headless Firefox. It records whether the AD track was selected, the AD playlist was requested, playback time advanced at least two seconds, and writes a redacted `artifacts/live-smoke-report.json`. It exits non-zero on any failure.
+- `npm run verify` runs the full offline gate. Browser tests use Playwright Firefox because Chromium could not launch in the development environment; the synthetic HLS harness is generated with `ffmpeg` at test-server startup. Since the pasted-link input was removed from the minimal UI (Spec 006), browser tests mock the search adapter and point it at the local synthetic masters.
+- `scripts/live-smoke.mjs` implements the opt-in live check using the new search/result/player selectors. It probes live MediathekViewWeb search (results all unverified), ZDF Futura resolution and AD master, KiKA assets resolution and an explicit AD rendition, then plays a real KiKA/ZDF HLS stream in headless Firefox. It records whether the AD track was selected, the AD playlist was requested, playback time advanced at least two seconds, and writes a redacted `artifacts/live-smoke-report.json`. It exits non-zero on any failure.
 - The live smoke prefers a current KiKA AD entry whose master exposes an AD-labelled audio rendition, with a ZDF current-item fallback. On 2026-12-29 it passed against live endpoints. KiKA entries vary: some assets point to masters without an audio track list or with only neutral labels; the app does not claim a selected AD track in that case.
 - MediathekViewWeb live search in the browser uses a `text/plain;charset=UTF-8` simple request to avoid the missing CORS headers on `OPTIONS` (verified 2026-12-29). It still receives JSON from the POST response.
 

@@ -1,18 +1,16 @@
 import './styles.css';
-import { AD_EVIDENCE_TEXT, AD_STATUS_TEXT } from './core/ad-status.js';
-import { evidenceForRendition } from './core/hls-playlist.js';
-import { hasMvwAdHint } from './core/mediathekview.js';
+import { AD_EVIDENCE_TEXT } from './core/ad-status.js';
 import type {
   AdEvidence,
   AdSelection,
   AudioTrack,
   MediaItem,
-  MediaSourceId,
   PlaybackPlan,
 } from './core/types.js';
 import {
   resolveMvwItem,
   resolvePastedUrl,
+  resolveRestoredItem,
   searchMediathekView,
   type AdapterDeps,
 } from './app/adapters.js';
@@ -24,16 +22,14 @@ import { PlayerStore } from './app/storage.js';
 
 type View = 'search' | 'player';
 
-interface SearchResultView {
-  item: MediaItem;
-  hint: boolean;
+interface Message {
+  kind: 'status' | 'alert';
+  text: string;
 }
 
-const SOURCE_LABEL: Record<MediaSourceId, string> = {
-  zdf: 'ZDF',
-  kika: 'KiKA',
-  mediathekview: 'MediathekViewWeb',
-};
+interface SearchResultView {
+  item: MediaItem;
+}
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -43,48 +39,26 @@ function byId<T extends HTMLElement>(id: string): T {
 
 const searchView = byId<HTMLElement>('view-search');
 const playerView = byId<HTMLElement>('view-player');
-const searchHeading = byId<HTMLHeadingElement>('search-heading');
-const errorBanner = byId<HTMLDivElement>('error-banner');
-const globalStatus = byId<HTMLParagraphElement>('global-status');
 const searchForm = byId<HTMLFormElement>('search-form');
 const searchInput = byId<HTMLInputElement>('search-input');
 const searchButton = byId<HTMLButtonElement>('search-button');
-const sourceZdf = byId<HTMLInputElement>('source-zdf');
-const sourceKika = byId<HTMLInputElement>('source-kika');
-const searchSummary = byId<HTMLParagraphElement>('search-summary');
+const searchMessage = byId<HTMLParagraphElement>('search-message');
 const searchResults = byId<HTMLUListElement>('search-results');
-const urlForm = byId<HTMLFormElement>('url-form');
-const urlInput = byId<HTMLInputElement>('url-input');
-const urlButton = byId<HTMLButtonElement>('url-button');
 
-const playerEmpty = byId<HTMLDivElement>('player-empty');
-const playerContent = byId<HTMLDivElement>('player-content');
-const playerHeading = byId<HTMLHeadingElement>('player-heading');
+const backToSearch = byId<HTMLButtonElement>('back-to-search');
 const playerTitle = byId<HTMLHeadingElement>('player-title');
-const playerMeta = byId<HTMLParagraphElement>('player-meta');
-const playerNote = byId<HTMLParagraphElement>('player-note');
-const selectionBanner = byId<HTMLDivElement>('selection-banner');
-const selectionTitle = byId<HTMLElement>('selection-title');
-const selectionDetail = byId<HTMLElement>('selection-detail');
+const audioType = byId<HTMLParagraphElement>('audio-type');
+const playerMessage = byId<HTMLParagraphElement>('player-message');
 const video = byId<HTMLVideoElement>('media');
-const showVideoButton = byId<HTMLButtonElement>('show-video');
 const timeCurrent = byId<HTMLSpanElement>('time-current');
 const timeDuration = byId<HTMLSpanElement>('time-duration');
 const seek = byId<HTMLInputElement>('seek');
 const playToggle = byId<HTMLButtonElement>('play-toggle');
 const skipBack = byId<HTMLButtonElement>('skip-back');
 const skipForward = byId<HTMLButtonElement>('skip-forward');
-const slower = byId<HTMLButtonElement>('slower');
-const faster = byId<HTMLButtonElement>('faster');
-const rateLabel = byId<HTMLSpanElement>('rate-label');
-const tracksCard = byId<HTMLElement>('tracks-card');
-const trackList = byId<HTMLUListElement>('track-list');
 const sleepStatus = byId<HTMLParagraphElement>('sleep-status');
 const sleepButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sleep]'));
 const progressStatus = byId<HTMLParagraphElement>('player-progress-status');
-const navSearch = byId<HTMLButtonElement>('nav-search');
-const navPlayer = byId<HTMLButtonElement>('nav-player');
-const goSearch = byId<HTMLButtonElement>('go-search');
 const liveRegion = byId<HTMLDivElement>('live-region');
 
 const store = new PlayerStore();
@@ -94,34 +68,21 @@ let currentTracks: AudioTrack[] = [];
 let currentSelection: AdSelection | null = null;
 let currentActiveIndex: number | null = null;
 let currentSearchResults: SearchResultView[] = [];
-let showVideo = false;
+let searchMessageState: Message | null = null;
+let playerMessageState: string | null = null;
+const resultMessages = new Map<number, Message>();
 let busy = false;
-let busyButton: HTMLButtonElement | null = null;
-let busyButtonLabel = '';
 let operationId = 0;
 let activeController: AbortController | null = null;
 let adapterTimeoutMs = 10_000;
 let resumeAppliedForLoad = false;
 let lastPositionSave = 0;
 let isSeeking = false;
+let pendingAutoplay = false;
 
 function announce(message: string): void {
+  liveRegion.textContent = '';
   liveRegion.textContent = message;
-}
-
-function clearError(): void {
-  errorBanner.textContent = '';
-  errorBanner.hidden = true;
-}
-
-function showError(message: string): void {
-  errorBanner.textContent = message;
-  errorBanner.hidden = false;
-  announce(message);
-}
-
-function sourceLabel(source: MediaSourceId): string {
-  return SOURCE_LABEL[source] ?? source;
 }
 
 function formatTime(seconds: number): string {
@@ -136,10 +97,56 @@ function formatTime(seconds: number): string {
   return `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
-function truncate(text: string, maxLength: number): string {
-  const clean = text.trim();
-  if (clean.length <= maxLength) return clean;
-  return `${clean.slice(0, maxLength - 1).trimEnd()}…`;
+function applyMessage(element: HTMLElement, message: Message | null): void {
+  if (!message) {
+    element.textContent = '';
+    element.hidden = true;
+    element.setAttribute('role', 'status');
+    element.classList.remove('error');
+    return;
+  }
+  element.textContent = message.text;
+  element.hidden = false;
+  element.setAttribute('role', message.kind === 'alert' ? 'alert' : 'status');
+  element.classList.toggle('error', message.kind === 'alert');
+}
+
+function setSearchMessage(message: Message | null): void {
+  searchMessageState = message;
+  applyMessage(searchMessage, searchMessageState);
+}
+
+function setPlayerMessage(text: string | null): void {
+  playerMessageState = text;
+  applyMessage(playerMessage, playerMessageState ? { kind: 'alert', text: playerMessageState } : null);
+}
+
+function setResultMessage(index: number, message: Message | null): void {
+  if (message) resultMessages.set(index, message);
+  else resultMessages.delete(index);
+  const item = searchResults.querySelector<HTMLLIElement>(
+    `li[data-result-index="${index}"]`,
+  );
+  const element = item?.querySelector<HTMLParagraphElement>('.result-message');
+  if (element) applyMessage(element, resultMessages.get(index) ?? null);
+}
+
+function setBusy(value: boolean): void {
+  busy = value;
+  searchButton.disabled = value;
+  searchResults.querySelectorAll<HTMLButtonElement>('button.result-row').forEach((button) => {
+    button.disabled = value;
+  });
+}
+
+function setView(next: View, { focus = true }: { focus?: boolean } = {}): void {
+  view = next;
+  searchView.hidden = next !== 'search';
+  playerView.hidden = next !== 'player';
+  if (focus) {
+    if (next === 'search') searchInput.focus();
+    else playerTitle.focus();
+  }
 }
 
 function sleepVideo() {
@@ -169,7 +176,8 @@ const sleepTimer = new SleepTimer(sleepVideo(), {
 
 const player = new StreamPlayer(video, {
   onTracks: (tracks, selection, activeIndex) => handleTracks(tracks, selection, activeIndex),
-  onError: (message) => handlePlaybackError(message),
+  onError: () => handlePlaybackError(),
+  onReady: () => handlePlayerReady(),
 });
 
 const mediaSession = createMediaSession({
@@ -177,8 +185,8 @@ const mediaSession = createMediaSession({
   onPause: () => video.pause(),
   onSkip: (delta) => skipBy(delta),
   onSeek: (seconds) => seekTo(seconds),
-  onPrevious: () => announce('There is no previous item in this simple player.'),
-  onNext: () => announce('There is no next item in this simple player.'),
+  onPrevious: () => announce('Es gibt keinen vorherigen Titel.'),
+  onNext: () => announce('Es gibt keinen nächsten Titel.'),
 });
 
 function beginOperation(): { id: number; deps: AdapterDeps } {
@@ -200,316 +208,115 @@ function isCurrentOperation(id: number): boolean {
   return id === operationId;
 }
 
-function setBusy(
-  value: boolean,
-  message = '',
-  button: HTMLButtonElement | null = null,
-): void {
-  busy = value;
-  searchButton.disabled = value;
-  urlButton.disabled = value;
-  if (value) {
-    if (button) {
-      busyButton = button;
-      busyButtonLabel = button.textContent ?? '';
-      button.textContent = 'Working…';
-    }
-    globalStatus.textContent = message;
-    if (message) announce(message);
-  } else {
-    if (busyButton) {
-      busyButton.textContent = busyButtonLabel;
-      busyButton = null;
-      busyButtonLabel = '';
-    }
-    globalStatus.textContent = '';
-  }
-  searchResults.querySelectorAll<HTMLButtonElement>('button').forEach((buttonEl) => {
-    buttonEl.disabled = value;
-  });
-}
-
-function setView(next: View, { focus = true }: { focus?: boolean } = {}): void {
-  view = next;
-  searchView.hidden = next !== 'search';
-  playerView.hidden = next !== 'player';
-  navSearch.setAttribute('aria-pressed', String(next === 'search'));
-  navPlayer.setAttribute('aria-pressed', String(next === 'player'));
-  if (focus) {
-    const target = next === 'search' ? searchHeading : currentPlan ? playerTitle : playerHeading;
-    target.focus();
-  }
-}
-
 function renderSearchResults(): void {
   searchResults.replaceChildren();
   for (const [index, result] of currentSearchResults.entries()) {
     const item = result.item;
-    const title = item.title || 'Untitled';
+    const title = item.title || 'Ohne Titel';
 
     const li = document.createElement('li');
-    li.className = 'result-card';
-    const article = document.createElement('article');
-    article.className = 'card result';
+    li.className = 'result-item';
+    li.dataset.resultIndex = String(index);
 
-    const heading = document.createElement('h2');
-    heading.className = 'result-title';
-    heading.textContent = title;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'result-row';
+    button.dataset.action = 'play-result';
+    button.dataset.index = String(index);
+    button.disabled = busy;
 
-    const meta = document.createElement('p');
-    meta.className = 'meta';
-    const metaParts = [sourceLabel(item.source)];
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'result-title';
+    titleSpan.textContent = title;
+    button.append(titleSpan);
+
+    const metaParts: string[] = [];
     if (item.series) metaParts.push(item.series);
     if (item.durationSeconds) metaParts.push(formatTime(item.durationSeconds));
-    meta.textContent = metaParts.join(' · ');
-
-    article.append(heading, meta);
-
-    if (item.description) {
-      const description = document.createElement('p');
-      description.className = 'description';
-      description.textContent = truncate(item.description, 220);
-      article.append(description);
+    if (metaParts.length > 0) {
+      const meta = document.createElement('span');
+      meta.className = 'result-meta';
+      meta.textContent = metaParts.join(' · ');
+      button.append(meta);
     }
 
-    const chips = document.createElement('p');
-    chips.className = 'chips';
-    const statusChip = document.createElement('span');
-    statusChip.className = 'chip';
-    statusChip.textContent = AD_STATUS_TEXT[item.adStatus];
-    chips.append(statusChip);
-    if (result.hint) {
-      const hintChip = document.createElement('span');
-      hintChip.className = 'chip chip-hint';
-      hintChip.textContent = 'Title or link mentions AD — hint only';
-      chips.append(hintChip);
-    }
-    article.append(chips);
+    const message = document.createElement('p');
+    message.className = 'result-message message';
+    applyMessage(message, resultMessages.get(index) ?? null);
 
-    const actions = document.createElement('div');
-    actions.className = 'row';
-    const playButton = document.createElement('button');
-    playButton.type = 'button';
-    playButton.className = 'primary';
-    playButton.dataset.action = 'play-result';
-    playButton.dataset.index = String(index);
-    playButton.textContent = 'Play';
-    playButton.setAttribute('aria-label', `Play ${title}`);
-    playButton.disabled = busy;
-    actions.append(playButton);
-    article.append(actions);
-
-    li.append(article);
+    li.append(button, message);
     searchResults.append(li);
   }
 }
 
-function setSelectionTone(tone: 'ad' | 'standard' | 'neutral'): void {
-  selectionBanner.classList.remove('ad', 'standard', 'neutral');
-  selectionBanner.classList.add(tone);
-}
-
-function describeSelection(): { title: string; detail: string; tone: 'ad' | 'standard' | 'neutral' } {
+function describeAudioType(): string {
   const plan = currentPlan;
-  if (!plan) {
-    return { title: 'No title loaded', detail: '', tone: 'neutral' };
-  }
+  if (!plan) return '';
 
   if (plan.kind === 'hls') {
     const selection = currentSelection;
-    if (!selection) {
-      return { title: 'Loading stream…', detail: 'Checking audio tracks.', tone: 'neutral' };
-    }
+    if (!selection) return 'Audio wird geprüft …';
 
     if (selection.status === 'ad-selected') {
-      const name = selection.selectedName || 'Audio description';
-      return {
-        title: `AD track: ${name}`,
-        detail: `(source: ${AD_EVIDENCE_TEXT[selection.adEvidence]})`,
-        tone: 'ad',
-      };
+      const name = selection.selectedName || 'Audiodeskription';
+      return `AD-Track: ${name} (Quelle: ${AD_EVIDENCE_TEXT[selection.adEvidence]})`;
     }
 
     if (selection.status === 'standard-fallback') {
-      if (selection.adAvailable) {
-        return {
-          title: 'Standard audio selected',
-          detail: 'An AD track is available in the audio track list below.',
-          tone: 'standard',
-        };
-      }
-      return {
-        title: 'Standard audio — no AD track found in this stream',
-        detail: '',
-        tone: 'standard',
-      };
+      if (selection.adAvailable) return 'Normalton (AD-Track verfügbar)';
+      return 'Normalton – kein AD-Track in diesem Stream';
     }
 
-    return {
-      title: 'Audio track list is not available',
-      detail:
-        'This browser or stream does not list separate audio tracks. Playback is not confirmed as AD.',
-      tone: 'standard',
-    };
+    return 'Audio-Trackliste nicht verfügbar – AD nicht bestätigt';
   }
 
-  if (plan.adEvidence !== 'none') {
-    return {
-      title: `AD audio (source: ${AD_EVIDENCE_TEXT[plan.adEvidence]})`,
-      detail:
-        'This is one audio stream without a track list, so an AD track cannot be selected separately.',
-      tone: 'ad',
-    };
-  }
-
-  return {
-    title: 'AD not verified — this stream has no track list',
-    detail: 'It plays as a single audio stream. No AD track evidence was found.',
-    tone: 'standard',
-  };
-}
-
-function renderSelection(): void {
-  const description = describeSelection();
-  setSelectionTone(description.tone);
-  selectionTitle.textContent = description.title;
-  selectionDetail.textContent = description.detail;
-  selectionDetail.hidden = !description.detail;
-}
-
-function evidenceForTrack(track: AudioTrack, index: number): AdEvidence {
-  const plan = currentPlan;
-  if (!plan || !track.isAudioDescription) return 'none';
-  if (plan.adEvidence !== 'none') return plan.adEvidence;
-
-  const rendition = plan.manifestAudioRenditions[index];
-  const evidence = evidenceForRendition({
-    name: track.label,
-    label: track.label,
-    characteristics: rendition?.characteristics,
-    isAudioDescription: true,
-  });
-  return evidence === 'none' ? 'manifest-label' : evidence;
-}
-
-function renderTracks(): void {
-  if (!currentPlan || currentPlan.kind !== 'hls' || currentTracks.length === 0) {
-    tracksCard.hidden = true;
-    trackList.replaceChildren();
-    return;
-  }
-
-  tracksCard.hidden = false;
-  trackList.replaceChildren();
-
-  currentTracks.forEach((track, index) => {
-    const li = document.createElement('li');
-    li.className = 'track-item';
-
-    const info = document.createElement('div');
-    info.className = 'track-info';
-
-    const name = document.createElement('strong');
-    name.className = 'track-name';
-    name.textContent = track.label || `Track ${index + 1}`;
-    info.append(name);
-
-    const metaParts = [
-      track.language || null,
-      track.channels ? `${track.channels} channels` : null,
-      track.codec || null,
-      track.isDefault ? 'default' : null,
-    ].filter((part): part is string => Boolean(part));
-    if (metaParts.length > 0) {
-      const meta = document.createElement('span');
-      meta.className = 'track-meta';
-      meta.textContent = metaParts.join(' · ');
-      info.append(meta);
+  if (plan.kind === 'progressive') {
+    if (plan.adEvidence !== 'none') {
+      return `AD-Audio (Quelle: ${AD_EVIDENCE_TEXT[plan.adEvidence]}) – keine separate Trackliste`;
     }
+    return 'AD nicht bestätigt – dieser Stream hat keine Trackliste';
+  }
 
-    const chip = document.createElement('span');
-    chip.className = 'chip';
-    if (track.isAudioDescription) {
-      chip.classList.add('chip-ad');
-      chip.textContent = `AD track (source: ${AD_EVIDENCE_TEXT[evidenceForTrack(track, index)]})`;
-    } else {
-      chip.textContent = 'Standard audio';
-    }
-    info.append(chip);
+  return '';
+}
 
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.action = 'select-track';
-    button.dataset.trackIndex = String(index);
-    const isActive = currentActiveIndex === index;
-    button.setAttribute('aria-pressed', String(isActive));
-    button.setAttribute(
-      'aria-label',
-      `${isActive ? 'Selected' : 'Select'} audio track ${track.label || index + 1}`,
-    );
-    button.textContent = isActive ? 'Selected' : 'Select';
-
-    li.append(info, button);
-    trackList.append(li);
-  });
+function renderAudioType(): void {
+  audioType.textContent = describeAudioType();
+  audioType.dataset.status =
+    currentPlan?.kind === 'hls'
+      ? currentSelection?.status ?? 'loading'
+      : currentPlan?.kind === 'progressive'
+        ? 'progressive'
+        : '';
 }
 
 function renderPlayerMetadata(): void {
   const plan = currentPlan;
   if (!plan) {
-    playerEmpty.hidden = false;
-    playerContent.hidden = true;
-    showVideo = false;
-    video.classList.remove('show');
-    video.setAttribute('aria-hidden', 'true');
-    video.setAttribute('tabindex', '-1');
-    video.controls = false;
     mediaSession.updateMetadata(null);
     return;
   }
-
-  playerEmpty.hidden = true;
-  playerContent.hidden = false;
-  playerTitle.textContent = plan.mediaItem.title || 'Untitled';
-
-  const metaParts = [sourceLabel(plan.mediaItem.source)];
-  if (plan.mediaItem.series) metaParts.push(plan.mediaItem.series);
-  if (plan.mediaItem.episode) metaParts.push(plan.mediaItem.episode);
-  if (plan.mediaItem.durationSeconds) metaParts.push(formatTime(plan.mediaItem.durationSeconds));
-  playerMeta.textContent = metaParts.join(' · ');
-
-  playerNote.textContent = plan.note ?? '';
-  playerNote.hidden = !plan.note;
-
-  showVideoButton.setAttribute('aria-pressed', String(showVideo));
-  showVideoButton.textContent = showVideo ? 'Hide video' : 'Show video';
-  video.classList.toggle('show', showVideo);
-  video.setAttribute('aria-hidden', String(!showVideo));
-  if (showVideo) video.removeAttribute('tabindex');
-  else video.setAttribute('tabindex', '-1');
-  video.controls = showVideo;
-
+  playerTitle.textContent = plan.mediaItem.title || 'Ohne Titel';
   mediaSession.updateMetadata(plan.mediaItem);
 }
 
 function renderSleepUi(): void {
   const mode = sleepTimer.mode;
-  let text = 'No timer active.';
+  let text = 'Kein Timer aktiv.';
   if (mode === 'timer') {
     const remaining = sleepTimer.remainingSeconds();
-    text = `Sleep timer: ${Number.isFinite(remaining) ? formatTime(Math.ceil(remaining)) : '…'} remaining.`;
+    text = `Schlaf-Timer: noch ${Number.isFinite(remaining) ? formatTime(Math.ceil(remaining)) : '…'}.`;
   } else if (mode === 'episode') {
     const remaining = sleepTimer.remainingSeconds();
     text = Number.isFinite(remaining)
-      ? `Sleep timer: stops at the end of the episode (${formatTime(Math.ceil(remaining))} remaining).`
-      : 'Sleep timer: stops at the end of the episode.';
+      ? `Schlaf-Timer: stoppt am Ende (noch ${formatTime(Math.ceil(remaining))}).`
+      : 'Schlaf-Timer: stoppt am Ende der Sendung.';
   }
   sleepStatus.textContent = text;
 
   for (const button of sleepButtons) {
     const option = button.dataset.sleep;
-    const active =
-      option === 'off' ? mode === 'off' : sleepTimer.activeOption === option;
+    const active = option === 'off' ? mode === 'off' : sleepTimer.activeOption === option;
     button.setAttribute('aria-pressed', String(active));
   }
 }
@@ -517,7 +324,7 @@ function renderSleepUi(): void {
 function updatePlayPauseUi(): void {
   const paused = video.paused || video.ended;
   playToggle.textContent = paused ? '▶' : '⏸';
-  playToggle.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  playToggle.setAttribute('aria-label', paused ? 'Abspielen' : 'Pause');
 }
 
 function updateProgressUi(): void {
@@ -528,18 +335,9 @@ function updateProgressUi(): void {
   if (!isSeeking) {
     const duration = hasDuration ? video.duration : 0;
     seek.max = String(Math.max(1, Math.floor(duration)));
-    seek.value = String(
-      Math.min(Math.max(0, Math.floor(video.currentTime)), Number(seek.max)),
-    );
+    seek.value = String(Math.min(Math.max(0, Math.floor(video.currentTime)), Number(seek.max)));
   }
   seek.disabled = !currentPlan || !hasDuration;
-}
-
-function updateSpeedUi(): void {
-  const rate = video.playbackRate || 1;
-  rateLabel.textContent = `${rate.toFixed(1)}×`;
-  slower.disabled = rate <= 0.8;
-  faster.disabled = rate >= 1.5;
 }
 
 function handleTracks(
@@ -550,25 +348,29 @@ function handleTracks(
   currentTracks = tracks;
   currentSelection = selection;
   currentActiveIndex = activeIndex;
-  renderTracks();
-  renderSelection();
+  renderAudioType();
 }
 
-function handlePlaybackError(message: string): void {
-  showError(message);
+function handlePlayerReady(): void {
+  if (!pendingAutoplay) return;
+  attemptAutoplay();
+}
+
+function handlePlaybackError(): void {
+  setPlayerMessage('Der Stream geht gerade nicht. Bitte nochmal versuchen.');
 }
 
 function handleSleepStop(reason: SleepStopReason): void {
   renderSleepUi();
   updatePlayPauseUi();
   if (reason === 'elapsed') {
-    progressStatus.textContent = 'Sleep timer ended playback.';
-    announce('Sleep timer ended. Playback paused.');
+    progressStatus.textContent = 'Der Schlaf-Timer hat die Wiedergabe beendet.';
+    announce('Der Schlaf-Timer hat die Wiedergabe beendet.');
   } else if (reason === 'episode') {
-    progressStatus.textContent = 'Sleep timer stopped at the end of the episode.';
-    announce('Sleep timer: end of episode reached. Playback paused.');
+    progressStatus.textContent = 'Der Schlaf-Timer hat am Ende der Sendung gestoppt.';
+    announce('Der Schlaf-Timer hat am Ende der Sendung gestoppt.');
   } else {
-    announce('Sleep timer off.');
+    announce('Schlaf-Timer aus.');
   }
 }
 
@@ -600,7 +402,7 @@ function applyStoredPosition(): void {
   }
   try {
     video.currentTime = saved;
-    progressStatus.textContent = `Resumed at ${formatTime(saved)}.`;
+    progressStatus.textContent = `Fortgesetzt bei ${formatTime(saved)}.`;
     announce(progressStatus.textContent);
   } catch {
     // If the browser cannot seek yet, playback starts at the beginning.
@@ -631,24 +433,41 @@ function skipBy(deltaSeconds: number): void {
   seekTo(video.currentTime + deltaSeconds);
 }
 
-function playVideo(): void {
-  if (!currentPlan) {
-    announce('No title loaded.');
-    return;
-  }
-  if (!currentPlan.streamUrl || player.mode === 'none') {
-    showError('No playable stream is loaded.');
-    return;
-  }
-  void video.play().catch((error: unknown) => {
+function requestPlay(): void {
+  const result = video.play();
+  if (!result) return;
+  void result.catch((error: unknown) => {
     const name = (error as { name?: string } | null)?.name;
     if (name === 'AbortError') return;
     if (name === 'NotAllowedError') {
-      showError('Playback was blocked by the browser. Press Play to try again.');
-    } else {
-      showError('Playback could not start. Try again.');
+      setPlayerMessage(
+        'Der Browser hat das Abspielen noch nicht erlaubt. Tippe auf den großen Abspielen-Knopf.',
+      );
+      playToggle.focus();
+      return;
     }
+    setPlayerMessage('Das Abspielen geht gerade nicht. Bitte nochmal versuchen.');
   });
+}
+
+function attemptAutoplay(): void {
+  if (!pendingAutoplay || !currentPlan) return;
+  pendingAutoplay = false;
+  if (!currentPlan.streamUrl || player.mode === 'none') return;
+  requestPlay();
+}
+
+function playVideo(): void {
+  if (!currentPlan) {
+    announce('Kein Titel geladen.');
+    return;
+  }
+  if (!currentPlan.streamUrl || player.mode === 'none') {
+    setPlayerMessage('Das geht gerade nicht. Bitte nochmal versuchen.');
+    return;
+  }
+  setPlayerMessage(null);
+  requestPlay();
 }
 
 function togglePlay(): void {
@@ -656,42 +475,36 @@ function togglePlay(): void {
   else video.pause();
 }
 
-function setRate(rate: number): void {
-  const next = Math.min(1.5, Math.max(0.8, Math.round(rate * 10) / 10));
-  video.defaultPlaybackRate = next;
-  video.playbackRate = next;
-  store.setSpeed(next);
-  updateSpeedUi();
-  mediaSession.updatePosition(video);
-}
-
 function openPlan(
   plan: PlaybackPlan,
-  { focus = true }: { focus?: boolean } = {},
+  {
+    focus = true,
+    switchView = true,
+    autoplay = false,
+  }: { focus?: boolean; switchView?: boolean; autoplay?: boolean } = {},
 ): void {
-  clearError();
+  setPlayerMessage(null);
   sleepTimer.cancel();
   currentPlan = plan;
   currentTracks = [];
   currentSelection = null;
   currentActiveIndex = null;
-  showVideo = false;
   resumeAppliedForLoad = false;
   lastPositionSave = 0;
+  pendingAutoplay = autoplay;
   progressStatus.textContent = '';
 
-  setView('player', { focus });
+  if (switchView) setView('player', { focus });
   renderPlayerMetadata();
-  renderSelection();
-  renderTracks();
+  renderAudioType();
   updateProgressUi();
   updatePlayPauseUi();
   renderSleepUi();
 
   player.load(plan);
-  video.defaultPlaybackRate = store.getSpeed();
-  video.playbackRate = store.getSpeed();
-  updateSpeedUi();
+  const rate = store.getSpeed();
+  video.defaultPlaybackRate = rate;
+  video.playbackRate = rate;
 
   const item = plan.mediaItem;
   if (item.publicUrl && /^https?:\/\//i.test(item.publicUrl)) {
@@ -708,78 +521,53 @@ function openPlan(
 
 async function runSearch(): Promise<void> {
   if (busy) return;
-  clearError();
-
-  const sources: Array<'zdf' | 'kika'> = [];
-  if (sourceZdf.checked) sources.push('zdf');
-  if (sourceKika.checked) sources.push('kika');
-  if (sources.length === 0) {
-    showError('Select at least one source.');
-    return;
-  }
-
-  const { id, deps } = beginOperation();
-  setBusy(true, 'Searching MediathekViewWeb…', searchButton);
-  searchSummary.textContent = '';
+  setSearchMessage(null);
+  resultMessages.clear();
   currentSearchResults = [];
   renderSearchResults();
 
+  const { id, deps } = beginOperation();
+  setBusy(true);
+  setSearchMessage({ kind: 'status', text: 'Suche läuft …' });
+
   try {
-    const items = await searchMediathekView(searchInput.value, { sources, deps });
+    const items = await searchMediathekView(searchInput.value, { deps });
     if (!isCurrentOperation(id)) return;
-    currentSearchResults = items.map((item) => ({ item, hint: hasMvwAdHint(item) }));
-    searchSummary.textContent = items.length
-      ? `${items.length} results. AD labels stay unchecked until a stream is resolved.`
-      : 'No results found. Try a different search term.';
-    announce(searchSummary.textContent);
+    currentSearchResults = items.map((item) => ({ item }));
+    renderSearchResults();
+    setSearchMessage(
+      items.length ? null : { kind: 'status', text: 'Nichts gefunden. Versuch es mit einem anderen Wort.' },
+    );
   } catch (error) {
     if (!isCurrentOperation(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
     currentSearchResults = [];
-    searchSummary.textContent = '';
-    showError(`Search failed: ${userMessage(error)}`);
-  } finally {
-    if (isCurrentOperation(id)) {
-      setBusy(false);
-      renderSearchResults();
-    }
-  }
-}
-
-async function openSearchResult(index: number, button: HTMLButtonElement): Promise<void> {
-  if (busy) return;
-  const result = currentSearchResults[index];
-  if (!result) return;
-  clearError();
-
-  const { id, deps } = beginOperation();
-  setBusy(true, 'Checking stream…', button);
-  try {
-    const plan = await resolveMvwItem(result.item, deps);
-    if (!isCurrentOperation(id)) return;
-    openPlan(plan, { focus: true });
-  } catch (error) {
-    if (!isCurrentOperation(id)) return;
-    if (error instanceof AppError && error.code === 'ABORT') return;
-    showError(`Could not play "${result.item.title || 'this item'}": ${userMessage(error)}`);
+    resultMessages.clear();
+    renderSearchResults();
+    setSearchMessage({ kind: 'alert', text: userMessage(error) });
   } finally {
     if (isCurrentOperation(id)) setBusy(false);
   }
 }
 
-async function runUrlOpen(): Promise<void> {
+async function openSearchResult(index: number): Promise<void> {
   if (busy) return;
-  clearError();
+  const result = currentSearchResults[index];
+  if (!result) return;
+  setSearchMessage(null);
+  setResultMessage(index, { kind: 'status', text: 'Wird geladen …' });
+
   const { id, deps } = beginOperation();
-  setBusy(true, 'Checking stream…', urlButton);
+  setBusy(true);
   try {
-    const plan = await resolvePastedUrl(urlInput.value, deps);
+    const plan = await resolveMvwItem(result.item, deps);
     if (!isCurrentOperation(id)) return;
-    openPlan(plan, { focus: true });
+    setResultMessage(index, null);
+    openPlan(plan, { focus: true, switchView: true, autoplay: true });
   } catch (error) {
     if (!isCurrentOperation(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
-    showError(`Could not play this link: ${userMessage(error)}`);
+    setResultMessage(index, { kind: 'alert', text: userMessage(error) });
   } finally {
     if (isCurrentOperation(id)) setBusy(false);
   }
@@ -790,14 +578,13 @@ async function restoreLastItem(): Promise<void> {
   if (!last) return;
   const { id, deps } = beginOperation();
   try {
-    const plan = await resolvePastedUrl(last.publicUrl, deps);
+    const plan = await resolveRestoredItem(last, deps);
     if (!isCurrentOperation(id)) return;
-    openPlan(plan, { focus: false });
+    openPlan(plan, { focus: false, switchView: false, autoplay: false });
   } catch (error) {
     if (!isCurrentOperation(id)) return;
     if (error instanceof AppError && error.code === 'ABORT') return;
-    store.setLastItem(null);
-    showError(`Could not restore the last title: ${userMessage(error)}`);
+    // A failed restore stays silent on the search screen and keeps the saved title.
   }
 }
 
@@ -805,7 +592,7 @@ function startSleepSeconds(seconds: number): void {
   if (!currentPlan) return;
   sleepTimer.startSeconds(seconds, 'custom');
   renderSleepUi();
-  announce(`Sleep timer set for ${seconds} seconds.`);
+  announce(`Schlaf-Timer für ${seconds} Sekunden gestellt.`);
 }
 
 function wireEvents(): void {
@@ -814,46 +601,20 @@ function wireEvents(): void {
     void runSearch();
   });
 
-  urlForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void runUrlOpen();
-  });
-
   searchResults.addEventListener('click', (event) => {
     const target = event.target as Element | null;
     const button = target?.closest<HTMLButtonElement>('[data-action="play-result"]');
     if (!button) return;
     const index = Number(button.dataset.index);
     if (!Number.isInteger(index)) return;
-    void openSearchResult(index, button);
+    void openSearchResult(index);
   });
 
-  trackList.addEventListener('click', (event) => {
-    const target = event.target as Element | null;
-    const button = target?.closest<HTMLButtonElement>('[data-action="select-track"]');
-    if (!button) return;
-    const index = Number(button.dataset.trackIndex);
-    if (!Number.isInteger(index)) return;
-    if (!player.selectTrack(index)) return;
-    const selection = player.currentSelection;
-    if (selection?.status === 'ad-selected') {
-      announce(
-        `Selected AD track: ${selection.selectedName || 'Audio description'} (source: ${AD_EVIDENCE_TEXT[selection.adEvidence]}).`,
-      );
-    } else if (selection?.status === 'standard-fallback') {
-      announce(`Selected standard audio track: ${selection.selectedName || 'standard audio'}.`);
-    }
-  });
-
-  navSearch.addEventListener('click', () => setView('search'));
-  navPlayer.addEventListener('click', () => setView('player'));
-  goSearch.addEventListener('click', () => setView('search'));
+  backToSearch.addEventListener('click', () => setView('search'));
 
   playToggle.addEventListener('click', togglePlay);
   skipBack.addEventListener('click', () => skipBy(-30));
   skipForward.addEventListener('click', () => skipBy(30));
-  slower.addEventListener('click', () => setRate(video.playbackRate - 0.1));
-  faster.addEventListener('click', () => setRate(video.playbackRate + 0.1));
 
   seek.addEventListener('pointerdown', () => {
     isSeeking = true;
@@ -867,12 +628,6 @@ function wireEvents(): void {
     seekTo(Number(seek.value));
   });
 
-  showVideoButton.addEventListener('click', () => {
-    showVideo = !showVideo;
-    renderPlayerMetadata();
-    announce(showVideo ? 'Video is shown. Video data was already being transmitted.' : 'Video hidden.');
-  });
-
   for (const button of sleepButtons) {
     button.addEventListener('click', () => {
       const option = button.dataset.sleep;
@@ -882,18 +637,18 @@ function wireEvents(): void {
         return;
       }
       if (!currentPlan) {
-        showError('Open a title before starting the sleep timer.');
+        setPlayerMessage('Öffne zuerst einen Titel.');
         return;
       }
-      clearError();
+      setPlayerMessage(null);
       if (option === 'episode') {
         sleepTimer.startEpisode();
-        announce('Sleep timer: stops at the end of the episode.');
+        announce('Schlaf-Timer: stoppt am Ende der Sendung.');
       } else {
         const minutes = Number(option);
         if (Number.isFinite(minutes) && minutes > 0) {
           sleepTimer.startMinutes(minutes);
-          announce(`Sleep timer set for ${minutes} minutes.`);
+          announce(`Schlaf-Timer für ${minutes} Minuten gestellt.`);
         }
       }
       renderSleepUi();
@@ -931,20 +686,15 @@ function wireEvents(): void {
   video.addEventListener('ended', () => {
     updatePlayPauseUi();
     if (currentPlan) store.clearPosition(currentPlan.mediaItem.id);
-    progressStatus.textContent = 'Playback ended.';
-    announce('Playback ended.');
+    progressStatus.textContent = 'Wiedergabe beendet.';
+    announce('Wiedergabe beendet.');
     mediaSession.setPlaybackState('paused');
     if (sleepTimer.mode === 'episode') sleepTimer.tick();
     else if (sleepTimer.mode === 'timer') sleepTimer.cancel();
   });
   video.addEventListener('error', () => {
     if (!currentPlan) return;
-    const code = video.error?.code;
-    showError(
-      code
-        ? `The media player reported an error (code ${code}).`
-        : 'The media player reported an error.',
-    );
+    setPlayerMessage('Der Stream geht gerade nicht. Bitte nochmal versuchen.');
   });
 
   window.addEventListener('pagehide', () => savePositionNow());
@@ -955,16 +705,14 @@ function wireEvents(): void {
 
 function initialize(): void {
   wireEvents();
-  video.defaultPlaybackRate = store.getSpeed();
-  video.playbackRate = store.getSpeed();
+  const rate = store.getSpeed();
+  video.defaultPlaybackRate = rate;
+  video.playbackRate = rate;
   renderSearchResults();
-  renderPlayerMetadata();
-  renderSelection();
-  renderTracks();
+  renderAudioType();
+  renderSleepUi();
   updatePlayPauseUi();
   updateProgressUi();
-  updateSpeedUi();
-  renderSleepUi();
   setView('search', { focus: false });
   void restoreLastItem();
 }
@@ -974,15 +722,25 @@ declare global {
     __HM_TEST__?: {
       setFetchTimeoutMs(ms: number): void;
       startSleepSeconds(seconds: number): void;
+      openUrl(url: string): Promise<void>;
       getState(): {
         view: View;
+        title: string | null;
         selection: AdSelection | null;
         tracks: AudioTrack[];
         activeTrackIndex: number | null;
         planKind: PlaybackPlan['kind'] | null;
         adStatus: string | null;
         adEvidence: AdEvidence | null;
+        fallbackUsed: boolean;
+        note: string | null;
       };
+      getSearchResults(): Array<{
+        title: string;
+        source: string;
+        adStatus: string;
+        publicUrl: string;
+      }>;
     };
   }
 }
@@ -995,16 +753,32 @@ if (import.meta.env.DEV) {
     startSleepSeconds(seconds: number) {
       startSleepSeconds(seconds);
     },
+    async openUrl(url: string) {
+      const { deps } = beginOperation();
+      const plan = await resolvePastedUrl(url, deps);
+      openPlan(plan, { focus: true, switchView: true, autoplay: false });
+    },
     getState() {
       return {
         view,
+        title: currentPlan?.mediaItem.title ?? null,
         selection: currentSelection,
         tracks: currentTracks,
         activeTrackIndex: currentActiveIndex,
         planKind: currentPlan?.kind ?? null,
         adStatus: currentPlan?.adStatus ?? null,
         adEvidence: currentPlan?.adEvidence ?? null,
+        fallbackUsed: currentPlan?.fallbackUsed === true,
+        note: currentPlan?.note ?? null,
       };
+    },
+    getSearchResults() {
+      return currentSearchResults.map(({ item }) => ({
+        title: item.title,
+        source: item.source,
+        adStatus: item.adStatus,
+        publicUrl: item.publicUrl,
+      }));
     },
   };
 }

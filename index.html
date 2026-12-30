@@ -1,124 +1,72 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1514" media="(prefers-color-scheme: dark)">
-  <title>HörMediathek – AD stream player</title>
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1211">
+  <title>HörMediathek</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
 
   <header class="app-header">
-    <p class="brand">HörMediathek</p>
-    <p class="tagline">Audio description stream player</p>
-    <p id="global-status" class="global-status" role="status" aria-live="polite"></p>
+    <h1 class="brand">HörMediathek</h1>
   </header>
 
   <main id="main" tabindex="-1">
-    <div id="error-banner" class="banner error" role="alert" hidden></div>
-
-    <section id="view-search" aria-labelledby="search-heading">
-      <h1 id="search-heading" tabindex="-1">Find audio-described media</h1>
-
-      <form id="search-form" class="card" role="search">
-        <label for="search-input">Search MediathekViewWeb</label>
-        <input id="search-input" type="search" name="q" autocomplete="off" placeholder="Hörfassung, Audiodeskription, Hörfilm">
-        <p class="hint">Leave the field empty to search the three AD terms: Hörfassung, Audiodeskription and Hörfilm.</p>
-        <fieldset class="source-fieldset">
-          <legend>Sources</legend>
-          <label class="check"><input type="checkbox" id="source-zdf" checked> ZDF</label>
-          <label class="check"><input type="checkbox" id="source-kika" checked> KiKA</label>
-        </fieldset>
-        <button type="submit" class="primary" id="search-button">Search</button>
+    <section id="view-search" aria-label="Suche">
+      <form id="search-form" class="search-form" role="search">
+        <label for="search-input" class="visually-hidden">Titel suchen</label>
+        <input id="search-input" type="search" name="q" autocomplete="off" placeholder="Titel suchen">
+        <button type="submit" class="primary" id="search-button">Suchen</button>
       </form>
 
-      <p id="search-summary" class="hint" role="status" aria-live="polite"></p>
-      <ul id="search-results" class="result-list" aria-label="Search results"></ul>
-
-      <form id="url-form" class="card" novalidate>
-        <h2>Play a link</h2>
-        <label for="url-input">ZDF, KiKA or .m3u8 link</label>
-        <input id="url-input" type="url" name="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">
-        <p class="hint">Paste a public zdf.de page, a kika.de page or an HLS .m3u8 link. Links are not saved.</p>
-        <button type="submit" class="primary" id="url-button">Play link</button>
-      </form>
-
-      <section class="card" aria-labelledby="labels-heading">
-        <h2 id="labels-heading">How AD labels work</h2>
-        <p>The player selects an AD track when the broadcaster marks it. The label shows the source of that claim. A title that mentions AD is only a hint, not evidence.</p>
-      </section>
+      <p id="search-message" class="message" role="status" aria-live="polite" hidden></p>
+      <ul id="search-results" class="result-list" aria-label="Suchergebnisse"></ul>
     </section>
 
-    <section id="view-player" aria-labelledby="player-heading" hidden>
-      <div id="player-empty" class="card">
-        <h1 id="player-heading" tabindex="-1">Player</h1>
-        <p>No title loaded. Search or paste a link.</p>
-        <button type="button" id="go-search" class="primary">Go to search</button>
-      </div>
-
-      <div id="player-content" hidden>
-        <h1 id="player-title" tabindex="-1">Untitled</h1>
-        <p id="player-meta" class="meta"></p>
-        <p id="player-note" class="banner info" hidden></p>
-
-        <div id="selection-banner" class="banner selection neutral" role="status" aria-live="polite">
-          <strong id="selection-title"></strong>
-          <span id="selection-detail"></span>
-        </div>
+    <section id="view-player" aria-label="Player" hidden>
+      <div id="player-content">
+        <button type="button" id="back-to-search" class="back-button">‹ Suche</button>
+        <h2 id="player-title" tabindex="-1">…</h2>
+        <p id="audio-type" class="audio-type" role="status" aria-live="polite"></p>
 
         <video id="media" class="media" playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
-        <p class="hint">Video is hidden. Video data is still transmitted.
-          <button type="button" id="show-video" class="link-button" aria-pressed="false">Show video</button>
-        </p>
 
-        <div class="card player-card">
+        <div class="player-card">
+          <p id="player-message" class="message" role="alert" hidden></p>
+
           <div class="time-row">
             <span id="time-current" class="time">0:00</span>
-            <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Seek" disabled>
+            <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position im Titel" disabled>
             <span id="time-duration" class="time">0:00</span>
           </div>
+
           <div class="controls">
-            <button type="button" id="skip-back" aria-label="Back 30 seconds">−30</button>
-            <button type="button" id="play-toggle" class="play primary" aria-label="Play">▶</button>
-            <button type="button" id="skip-forward" aria-label="Forward 30 seconds">+30</button>
+            <button type="button" id="skip-back" title="30 Sekunden zurück">−30 s</button>
+            <button type="button" id="play-toggle" class="play primary" aria-label="Abspielen">▶</button>
+            <button type="button" id="skip-forward" title="30 Sekunden vor">+30 s</button>
           </div>
-          <div class="speed-row">
-            <button type="button" id="slower" aria-label="Slower">−</button>
-            <span id="rate-label" class="rate" aria-live="polite">1.0×</span>
-            <button type="button" id="faster" aria-label="Faster">+</button>
-          </div>
+
+          <details id="sleep-timer" class="sleep-timer">
+            <summary>Schlaf-Timer</summary>
+            <div class="chip-row" role="group" aria-label="Schlaf-Timer">
+              <button type="button" data-sleep="15" aria-pressed="false">15 Min</button>
+              <button type="button" data-sleep="30" aria-pressed="false">30 Min</button>
+              <button type="button" data-sleep="45" aria-pressed="false">45 Min</button>
+              <button type="button" data-sleep="60" aria-pressed="false">60 Min</button>
+              <button type="button" data-sleep="episode" aria-pressed="false">Ende</button>
+              <button type="button" data-sleep="off" aria-pressed="true">Aus</button>
+            </div>
+            <p id="sleep-status" class="status-text">Kein Timer aktiv.</p>
+          </details>
         </div>
 
-        <section id="tracks-card" class="card" aria-labelledby="tracks-heading" hidden>
-          <h2 id="tracks-heading">Audio tracks</h2>
-          <ul id="track-list" class="track-list"></ul>
-        </section>
-
-        <section class="card" aria-labelledby="sleep-heading">
-          <h2 id="sleep-heading">Sleep timer</h2>
-          <div class="chip-row" role="group" aria-label="Sleep timer options">
-            <button type="button" data-sleep="15" aria-pressed="false">15 min</button>
-            <button type="button" data-sleep="30" aria-pressed="false">30 min</button>
-            <button type="button" data-sleep="45" aria-pressed="false">45 min</button>
-            <button type="button" data-sleep="60" aria-pressed="false">60 min</button>
-            <button type="button" data-sleep="episode" aria-pressed="false">End of episode</button>
-            <button type="button" data-sleep="off" aria-pressed="true">Off</button>
-          </div>
-          <p id="sleep-status" class="hint">No timer active.</p>
-        </section>
-
-        <p id="player-progress-status" class="hint" role="status" aria-live="polite"></p>
+        <p id="player-progress-status" class="visually-hidden" role="status" aria-live="polite"></p>
       </div>
     </section>
   </main>
-
-  <nav class="bottom-nav" aria-label="Main navigation">
-    <button type="button" id="nav-search" aria-pressed="true">Search</button>
-    <button type="button" id="nav-player" aria-pressed="false">Player</button>
-  </nav>
 
   <div id="live-region" class="visually-hidden" role="status" aria-live="polite"></div>
   <script type="module" src="/src/main.ts"></script>

@@ -19,6 +19,7 @@ export type PlayerMode = 'none' | 'hls' | 'native' | 'progressive';
 export interface StreamPlayerCallbacks {
   onTracks: (tracks: AudioTrack[], selection: AdSelection | null, activeIndex: number | null) => void;
   onError: (message: string) => void;
+  onReady?: () => void;
 }
 
 type RawHlsTrack = NonNullable<HlsLikePlayer['audioTracks']>[number] & {
@@ -45,6 +46,7 @@ export class StreamPlayer {
   private userSelected = false;
   private activeMode: PlayerMode = 'none';
   private loadToken = 0;
+  private readyEmitted = false;
   private noTracksTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(video: HTMLVideoElement, callbacks: StreamPlayerCallbacks) {
@@ -88,6 +90,7 @@ export class StreamPlayer {
         this.video.src = plan.streamUrl;
         this.selection = this.noTracksSelection('native-hls-has-no-track-list');
         this.emitTracks();
+        this.emitReady();
       } else {
         this.activeMode = 'none';
         this.callbacks.onError(
@@ -101,6 +104,7 @@ export class StreamPlayer {
     this.video.src = plan.streamUrl;
     this.selection = null;
     this.emitTracks();
+    this.emitReady();
   }
 
   selectTrack(index: number): boolean {
@@ -145,6 +149,7 @@ export class StreamPlayer {
     this.selection = null;
     this.userSelected = false;
     this.activeMode = 'none';
+    this.readyEmitted = false;
   }
 
   destroy(): void {
@@ -175,6 +180,7 @@ export class StreamPlayer {
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (token !== this.loadToken) return;
       this.refreshAudioTracks();
+      this.emitReady();
       if (!this.selection) {
         this.noTracksTimer = setTimeout(() => {
           if (token === this.loadToken && !this.selection) this.refreshAudioTracks(true);
@@ -275,5 +281,11 @@ export class StreamPlayer {
 
   private emitTracks(): void {
     this.callbacks.onTracks(this.tracks, this.selection, this.activeTrackIndex);
+  }
+
+  private emitReady(): void {
+    if (this.readyEmitted) return;
+    this.readyEmitted = true;
+    this.callbacks.onReady?.();
   }
 }

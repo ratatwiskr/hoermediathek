@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 
 export const BASE_URL = 'http://127.0.0.1:4173';
 export const LOCAL_HLS = `${BASE_URL}/__hls`;
+export const STORAGE_KEY = 'hoermediathek.player.v1';
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -36,13 +37,19 @@ function isKikaAssetsRequest(url: URL): boolean {
   return url.hostname === 'www.kika.de' && url.pathname.includes('/_next-api/proxy/v1/videos/');
 }
 
-export function zdfFixture(baseHls = LOCAL_HLS): any {
+export function zdfFixture(
+  baseHls = LOCAL_HLS,
+  master = 'master-ad.m3u8',
+  { adClass = true }: { adClass?: boolean } = {},
+): any {
   const fixture = fixtureJson<any>('zdf/futura-die-last-der-luegen-2026-12-29.json');
-  fixture.document.formitaeten = fixture.document.formitaeten.map((format: any) =>
-    format.mimeType === 'application/x-mpegURL'
-      ? { ...format, url: `${baseHls}/master-ad.m3u8` }
-      : format,
-  );
+  fixture.document.formitaeten = fixture.document.formitaeten
+    .filter((format: any) => adClass || format.class !== 'ad')
+    .map((format: any) =>
+      format.mimeType === 'application/x-mpegURL'
+        ? { ...format, url: `${baseHls}/${master}` }
+        : format,
+    );
   return fixture;
 }
 
@@ -196,10 +203,30 @@ export async function installMediaSessionSpy(page: Page): Promise<void> {
   });
 }
 
-export async function openPastedHls(page: Page, pathName: string): Promise<void> {
+export async function seedStorage(page: Page, state: unknown): Promise<void> {
+  await page.addInitScript(
+    ({ key, value }) => {
+      window.localStorage.setItem(key, value);
+    },
+    { key: STORAGE_KEY, value: JSON.stringify(state) },
+  );
+}
+
+export async function search(page: Page, term = ''): Promise<void> {
+  if (term) await page.locator('#search-input').fill(term);
+  await page.locator('#search-button').click();
+}
+
+export async function openZdfMaster(
+  page: Page,
+  master: string,
+  { adClass = true } = {},
+): Promise<void> {
+  await mockMvw(page, mvwCurrentFixture());
+  await mockZdfFutura(page, zdfFixture(LOCAL_HLS, master, { adClass }));
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('ZDF, KiKA or .m3u8 link').fill(`${LOCAL_HLS}/${pathName}`);
-  await page.getByRole('button', { name: 'Play link' }).click();
+  await search(page);
+  await page.getByRole('button', { name: /Die Last der Lügen/ }).click();
 }
 
 export async function videoTime(page: Page): Promise<number> {

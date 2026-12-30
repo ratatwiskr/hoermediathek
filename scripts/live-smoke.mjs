@@ -263,20 +263,26 @@ async function main() {
       await page.locator('#search-button').click();
       await page.waitForFunction(
         () => {
-          const summary = document.querySelector('#search-summary')?.textContent ?? '';
-          const error = document.querySelector('#error-banner');
-          return summary.includes('results') || (error && !error.hidden);
+          const message = document.querySelector('#search-message');
+          const busy =
+            message && !message.hidden && message.textContent?.trim() === 'Suche läuft …';
+          const rows = document.querySelectorAll('#search-results .result-row').length;
+          const hasMessage = message && !message.hidden;
+          return !busy && (rows > 0 || hasMessage);
         },
         null,
         { timeout: 30_000 },
       );
-      const searchError = await page.locator('#error-banner').isVisible()
-        ? (await page.locator('#error-banner').textContent())?.trim()
+      const searchError = await page.locator('#search-message').isVisible()
+        ? (await page.locator('#search-message').textContent())?.trim()
         : '';
       if (searchError) throw new Error(searchError);
-      const count = await page.locator('#search-results .result-card').count();
-      const labels = await page.locator('#search-results .result-card .chip:first-child').allTextContents();
-      const allUnverified = count > 0 && labels.every((label) => label.trim() === 'AD not checked');
+      const count = await page.locator('#search-results .result-row').count();
+      const results = await page.evaluate(() => window.__HM_TEST__?.getSearchResults() ?? []);
+      const allUnverified =
+        count > 0 &&
+        results.length === count &&
+        results.every((item) => item.adStatus === 'unverified');
       report.checks.mediathekview = { searchResults: count, allUnverified };
       if (count === 0) errors.push('MediathekViewWeb live search returned no results.');
       else if (!allUnverified) errors.push('MediathekViewWeb live results were not all unverified.');
@@ -302,37 +308,39 @@ async function main() {
           : null;
         if (!adPlaylistUrl) errors.push('The live master playlist did not expose an AD audio rendition.');
 
-        await page.getByLabel('ZDF, KiKA or .m3u8 link').fill(target.pageUrl);
-        await page.getByRole('button', { name: 'Play link' }).click();
+        await page.evaluate(async (url) => {
+          await window.__HM_TEST__?.openUrl(url);
+        }, target.pageUrl);
         await page.waitForFunction(
           () => {
-            const title = document.querySelector('#selection-title')?.textContent ?? '';
-            const error = document.querySelector('#error-banner');
-            return title.startsWith('AD track') || title.startsWith('Standard') || (error && !error.hidden);
+            const audioType = document.querySelector('#audio-type')?.textContent ?? '';
+            const error = document.querySelector('#player-message');
+            const errorVisible = error && !error.hidden;
+            const ready = audioType && !audioType.startsWith('Audio wird geprüft');
+            return ready || errorVisible;
           },
           null,
           { timeout: 45_000 },
         );
 
-        const prePlayError = await page.locator('#error-banner').isVisible()
-          ? (await page.locator('#error-banner').textContent())?.trim()
+        const prePlayError = await page.locator('#player-message').isVisible()
+          ? (await page.locator('#player-message').textContent())?.trim()
           : '';
         if (prePlayError) throw new Error(prePlayError);
 
-        const selectionTitle = (await page.locator('#selection-title').textContent())?.trim() ?? '';
-        const selectionDetail = (await page.locator('#selection-detail').textContent())?.trim() ?? '';
+        const audioTypeText = (await page.locator('#audio-type').textContent())?.trim() ?? '';
         const state = await page.evaluate(() => window.__HM_TEST__?.getState() ?? null);
         const adTrackSelected =
           state?.selection?.status === 'ad-selected' &&
           state?.selection?.adEvidence !== 'none' &&
-          selectionTitle.startsWith('AD track:');
-        report.checks.playback.selectionLabel = selectionTitle || null;
+          audioTypeText.startsWith('AD-Track:');
+        report.checks.playback.selectionLabel = audioTypeText || null;
         report.checks.playback.adEvidence = state?.selection?.adEvidence ?? null;
         report.checks.playback.adTrackSelected = adTrackSelected;
         if (!adTrackSelected) {
           errors.push(
             `Live ${target.source} playback did not select an AD track (${sanitizeError(
-              `${selectionTitle} ${selectionDetail}`.trim() || 'no selection',
+              audioTypeText || 'no selection',
             )}).`,
           );
         }
@@ -345,7 +353,7 @@ async function main() {
           }
         }
 
-        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        await page.locator('#play-toggle').click();
         const started = Date.now();
         let secondsPlayed = 0;
         while (Date.now() - started < 30_000) {
@@ -359,8 +367,8 @@ async function main() {
           errors.push('Live playback time did not advance by two seconds.');
         }
 
-        const playbackError = await page.locator('#error-banner').isVisible()
-          ? (await page.locator('#error-banner').textContent())?.trim()
+        const playbackError = await page.locator('#player-message').isVisible()
+          ? (await page.locator('#player-message').textContent())?.trim()
           : '';
         if (playbackError) {
           report.checks.playback.playbackError = sanitizeError(playbackError);

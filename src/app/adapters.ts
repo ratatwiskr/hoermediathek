@@ -457,11 +457,13 @@ export async function resolveKika(
     teaser = null,
     fallbackItem = null,
     fallbackUrl = null,
+    titleHint = null,
     deps = {},
   }: {
     teaser?: KikaTeaser | null;
     fallbackItem?: MediaItem | null;
     fallbackUrl?: string | null;
+    titleHint?: string | null;
     deps?: AdapterDeps;
   } = {},
 ): Promise<PlaybackPlan> {
@@ -499,10 +501,16 @@ export async function resolveKika(
   if (!resolvedTeaser && channelResult.status === 'fulfilled' && channelResult.value) {
     resolvedTeaser = findKikaTeaser(channelResult.value, id);
   }
-  const effectiveTeaser: KikaTeaser = resolvedTeaser ?? {
-    id,
-    title: 'KiKA video',
-    videoDetails: {},
+  const fallbackTitle =
+    resolvedTeaser?.title?.trim() ||
+    titleHint?.trim() ||
+    fallbackItem?.title?.trim() ||
+    'KiKA Video';
+  const effectiveTeaser: KikaTeaser = {
+    ...(resolvedTeaser ?? {}),
+    id: resolvedTeaser?.id ?? id,
+    title: fallbackTitle,
+    videoDetails: resolvedTeaser?.videoDetails ?? {},
   };
 
   const assets = parseKikaAssets(assetsData as KikaAssetsResponse);
@@ -639,6 +647,69 @@ export async function resolveMvwItem(
     default:
       throw new AppError('UNAVAILABLE', 'No playable stream is available for this item.');
   }
+}
+
+export async function resolveRestoredItem(
+  last: {
+    id: string;
+    source: MediaSourceId;
+    title: string;
+    publicUrl: string;
+  },
+  deps: AdapterDeps = {},
+): Promise<PlaybackPlan> {
+  const storedItem: MediaItem = {
+    id: last.id,
+    source: last.source,
+    title: last.title,
+    publicUrl: last.publicUrl,
+    adStatus: AD_STATUS.UNVERIFIED,
+    audioTracks: [],
+  };
+
+  // Stream URLs are never stored. Look the item up in MediathekViewWeb again to
+  // recover a fallback stream URL. A failed lookup is not fatal.
+  let fallbackItem: MediaItem | null = null;
+  let fallbackUrl: string | null = null;
+  if (last.title.trim()) {
+    try {
+      const sources: Array<'zdf' | 'kika'> =
+        last.source === 'zdf' || last.source === 'kika' ? [last.source] : ['zdf', 'kika'];
+      const candidates = await searchMediathekView(last.title, { sources, deps });
+      const match =
+        candidates.find((item) => item.publicUrl === last.publicUrl) ??
+        candidates.find((item) => item.id && item.id === last.id) ??
+        candidates.find((item) => item.title.trim() === last.title.trim());
+      if (match?.streamUrl) {
+        fallbackUrl = match.streamUrl;
+        fallbackItem = {
+          ...storedItem,
+          series: match.series,
+          description: match.description,
+          durationSeconds: match.durationSeconds,
+          streamUrl: match.streamUrl,
+        };
+      }
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'ABORT') throw error;
+    }
+  }
+
+  if (zdfDocumentIdFromUrl(last.publicUrl)) {
+    return resolveZdf(last.publicUrl, { fallbackItem, fallbackUrl, deps });
+  }
+  if (kikaVideoIdFromUrl(last.publicUrl)) {
+    return resolveKika(last.publicUrl, {
+      fallbackItem,
+      fallbackUrl,
+      titleHint: last.title,
+      deps,
+    });
+  }
+  if (fallbackItem) {
+    return resolveMvwItem(fallbackItem, deps);
+  }
+  throw new AppError('UNSUPPORTED', 'This saved title cannot be resolved again.');
 }
 
 export async function resolvePastedUrl(
